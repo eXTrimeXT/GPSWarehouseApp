@@ -6,10 +6,13 @@ import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -54,11 +57,12 @@ fun AppIconCow(modifier: Modifier = Modifier) {
         gif
     )
     Image(
-        modifier = Modifier.size(800.dp, 240.dp).padding(10.dp),
+        modifier = Modifier.size(850.dp, 240.dp),
         painter = rememberDrawablePainter(
             drawable = createAnimatedImageDrawableFromImageDecoder(context, mediaUri)
         ),
-        contentDescription = "animated gif"
+        contentDescription = "animated gif",
+//        contentScale = ContentScale.Fit
     )
 }
 

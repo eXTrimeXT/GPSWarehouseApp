@@ -1,6 +1,7 @@
 package com.gps.warehouse.ui.login
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,14 +46,17 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
+import com.gps.warehouse.ui.components.AppIconCow
 import kotlinx.coroutines.delay
 
 // ==================== WRAPPER: Связь с ViewModel ====================
@@ -103,6 +107,16 @@ fun LoginScreenContent(
     var password by rememberSaveable { mutableStateOf("") }
     var isPasswordVisible by rememberSaveable { mutableStateOf(false) }
     var currentEnv by rememberSaveable { mutableStateOf(Constants.currentEnvironment) }
+
+    // === ПАСХАЛКА ===
+    var clickCount by rememberSaveable { mutableIntStateOf(0) }
+    var showCowIcon by rememberSaveable { mutableStateOf(false) }
+
+    // Сбрасываем счетчик кликов при смене вкладки среды
+    LaunchedEffect(currentEnv) {
+        clickCount = 0
+    }
+    // === Конец пасхалки ===
 
     val focusRequester = remember { FocusRequester() }
     val passwordFocus = remember { FocusRequester() }
@@ -221,22 +235,119 @@ fun LoginScreenContent(
         ) {
 
             // ===== ЛОГОТИП + ЗАГОЛОВОК =====
+//            AnimatedVisibility(
+//                visible = showLogo,
+//                enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { -it / 4 }
+//            ) {
+//                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+//                    Surface(
+//                        shape = CircleShape,
+//                        color = MaterialTheme.colorScheme.surface,
+//                        shadowElevation = 12.dp,
+//                        tonalElevation = 2.dp,
+//                        modifier = Modifier
+//                            .size(140.dp)
+//                            .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
+//                            .clip(CircleShape)
+//                            .clickable { // Обработка кликов
+//                                if (currentEnv == Constants.Environment.TEST) {
+//                                    clickCount++
+//                                    if (clickCount >= 5) {
+//                                        showCowIcon = !showCowIcon // Переключаем состояние
+//                                        clickCount = 0 // Сбрасываем счетчик
+//                                    }
+//                                }
+//                            }
+//                    ) {
+//                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
+//                            // Логика отображения пасхалки
+//                            if (showCowIcon && currentEnv == Constants.Environment.TEST) {
+//                                AppIconCow(modifier = Modifier.fillMaxSize())
+//                            } else {
+//                                if (isProd) AppIconProd() else AppIconTest()
+//                            }
+//                        }
+//                    }
+//
+//                    Spacer(Modifier.height(14.dp))
+//
+//                    Text(
+//                        text = "Авторизация",
+//                        style = MaterialTheme.typography.headlineSmall,
+//                        fontWeight = FontWeight.Bold,
+//                        letterSpacing = 0.5.sp,
+//                        color = MaterialTheme.colorScheme.onSurface
+//                    )
+//                    Text(
+//                        text = "GPS RS · Складской учёт",
+//                        style = MaterialTheme.typography.bodyMedium,
+//                        color = MaterialTheme.colorScheme.onSurfaceVariant
+//                    )
+//                }
+//            }
+
+
+            // ===== ЛОГОТИП + ЗАГОЛОВОК =====
             AnimatedVisibility(
                 visible = showLogo,
                 enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { -it / 4 }
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 12.dp,
-                        tonalElevation = 2.dp,
-                        modifier = Modifier
-                            .size(140.dp)
-                            .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(16.dp)) {
-                            if (isProd) AppIconProd() else AppIconTest()
+
+                    // Используем Crossfade для плавной замены круга на корову
+                    Crossfade(
+                        targetState = showCowIcon && currentEnv == Constants.Environment.TEST,
+                        animationSpec = tween(400),
+                        label = "IconSwitch"
+                    ) { isCow ->
+                        if (isCow) {
+                            // --- ПАСХАЛКА: Корова ---
+                            // Увеличиваем ширину, чтобы корова влезла целиком, не обрезаясь
+                            Box(
+                                modifier = Modifier
+                                    .width(850.dp)
+                                    .height(240.dp)
+                                    .clickable { // Клик по корове, чтобы убрать её (или можно убрать клик, если нужно только 5 раз)
+                                        if (currentEnv == Constants.Environment.TEST) {
+                                            clickCount++
+                                            if (clickCount >= 5) {
+                                                showCowIcon = false
+                                                clickCount = 0
+                                            }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AppIconCow(modifier = Modifier.fillMaxSize())
+                            }
+                        } else {
+                            // --- ОБЫЧНЫЙ ЛОГОТИП (Круг) ---
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 12.dp,
+                                tonalElevation = 2.dp,
+                                modifier = Modifier
+                                    .size(140.dp)
+                                    .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (currentEnv == Constants.Environment.TEST) {
+                                            clickCount++
+                                            if (clickCount >= 5) {
+                                                showCowIcon = true
+                                                clickCount = 0
+                                            }
+                                        }
+                                    }
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(16.dp)
+                                ) {
+                                    if (isProd) AppIconProd() else AppIconTest()
+                                }
+                            }
                         }
                     }
 

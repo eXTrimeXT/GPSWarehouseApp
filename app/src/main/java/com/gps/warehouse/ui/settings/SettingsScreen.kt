@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.BmListDto
 import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.components.AppIconCow
 import com.gps.warehouse.ui.components.AppIconProd
 import com.gps.warehouse.ui.components.AppIconTest
 import com.gps.warehouse.ui.components.MyCustomActionBar
@@ -169,7 +170,8 @@ fun SettingsContent(
                 if (Constants.BASE_URL_API.contains("gps-rs")) {
                     AppIconProd()
                 } else {
-                    AppIconTest()
+//                    AppIconTest()
+                    AppIconCow()
                 }
 //            }
             // ================== НАСТРОЙКА ВКЛАДКИ ПО УМОЛЧАНИЮ ==================
