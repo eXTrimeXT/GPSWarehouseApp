@@ -87,7 +87,7 @@ interface GPSApiService {
         "Content-Type: application/json",
         "X-KL-kes-Ajax-Request: Ajax_Request",
         "X-Requested-With: XMLHttpRequest",
-        "Origin: $BASE_URL_API"
+//        "Origin: $BASE_URL_API"
     )
     suspend fun updateOrderMaterial(
         @Body request: OrderMatRequest,
@@ -105,7 +105,7 @@ interface GPSApiService {
         "Content-Type: application/json",
         "X-KL-kes-Ajax-Request: Ajax_Request",
         "X-Requested-With: XMLHttpRequest",
-        "Origin: $BASE_URL_API"
+//        "Origin: $BASE_URL_API"
     )
     suspend fun cancelWmsRequest(@Body request: WmsRequestAction): ApiSuccessResponse
 
@@ -115,7 +115,7 @@ interface GPSApiService {
         "Content-Type: application/json",
         "X-KL-kes-Ajax-Request: Ajax_Request",
         "X-Requested-With: XMLHttpRequest",
-        "Origin: $BASE_URL_API"
+//        "Origin: $BASE_URL_API" // TODO: Проверить работоспособность
     )
     suspend fun acceptWmsRequest(@Body request: WmsRequestAction): ApiSuccessResponse
 

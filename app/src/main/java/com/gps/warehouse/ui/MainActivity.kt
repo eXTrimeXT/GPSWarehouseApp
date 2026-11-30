@@ -216,7 +216,9 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             }
-                                            else -> { Log.e("onCreate", "Error UiState: LoggedIn and SessionExpired is do not work!") }
+                                            else -> {
+                                                // Log.e("onCreate", "Error UiState: LoggedIn and SessionExpired is do not work!")
+                                            }
                                         }
                                     }
                                 }

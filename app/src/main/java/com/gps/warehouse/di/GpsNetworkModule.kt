@@ -47,7 +47,11 @@ object GpsNetworkModule {
     @Provides
     @Singleton
     @Named("gps")
-    fun provideOkHttpClient(@ApplicationContext context: Context, authInterceptor: AuthInterceptor): OkHttpClient {
+    fun provideOkHttpClient(
+        @ApplicationContext context: Context,
+        authInterceptor: AuthInterceptor,
+        gpsDynamicUrlInterceptor: GpsDynamicUrlInterceptor
+    ): OkHttpClient {
         // Загружаем сертификат из res/raw/gps_https.crt
         val certificateFactory = CertificateFactory.getInstance("X.509")
         val certificateInputStream: InputStream = context.resources.openRawResource(R.raw.gps_https)
@@ -88,6 +92,7 @@ object GpsNetworkModule {
         return OkHttpClient.Builder()
 //            .sslSocketFactory(sslContext.socketFactory, trustManager)
             .addInterceptor(authInterceptor)                // Перехватывает 401 ошибки
+            .addInterceptor(gpsDynamicUrlInterceptor)       // Динамически изменяем URL
             .addInterceptor(loggingInterceptor)             // Добавляем логгер
             .connectTimeout(300, TimeUnit.SECONDS)   // Тайм-аут на установление соединения
             .readTimeout(300, TimeUnit.SECONDS)      // Тайм-аут на чтение данных
