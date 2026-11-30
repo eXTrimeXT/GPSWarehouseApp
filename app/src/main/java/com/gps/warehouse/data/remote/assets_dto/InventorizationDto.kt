@@ -41,6 +41,13 @@ data class InventorizationSessionCreateRequest(
     @SerializedName("obj") val obj: InventorizationSessionObj
 )
 
+data class InventorizationSessionCreateResponse(
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("message") val message: String,
+    @SerializedName("job_id") val jobId: String,
+    @SerializedName("creator_employee_id") val creatorEmployeeId: String
+)
+
 data class InventorizationSessionObj(
     @SerializedName("asset_type_ids") val assetTypeIds: List<Int>? = null,
     @SerializedName("department_codes") val departmentCodes: List<String>? = null,

@@ -19,6 +19,7 @@ import com.gps.warehouse.data.remote.assets_dto.DeviceResponse
 import com.gps.warehouse.data.remote.assets_dto.EmployeeShortResponse
 import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateRequest
+import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateResponse
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionDto
 import com.gps.warehouse.data.remote.assets_dto.MvzListResponseDto
 import com.gps.warehouse.data.remote.assets_dto.MyPcDto
@@ -126,9 +127,9 @@ interface AssetApiService {
     @GET("inventorization/sessions/")
     suspend fun getInventorizationSessions(
         @Header("Authorization") token: String,
-        @Query("skip") skip: Int = 0,
-        @Query("limit") limit: Int = 1000
-    ): List<InventorizationSessionDto>
+        @Query("page") page: Int = 0,
+        @Query("page_size") pageSize: Int = 100
+    ): PaginatedResponse<InventorizationSessionDto>
 
     @GET("inventorization/sessions/{session_id}/items/")
     suspend fun getInventorizationSessionItems(
@@ -148,7 +149,8 @@ interface AssetApiService {
     suspend fun startInventorizationSession(
         @Header("Authorization") token: String,
         @Body request: InventorizationSessionCreateRequest
-    ): List<InventorizationSessionDto>
+//    ): List<InventorizationSessionDto>
+    ): InventorizationSessionCreateResponse
 
     @POST("inventorization/sessions/{session_id}/check")
     suspend fun checkInventorizationItem(

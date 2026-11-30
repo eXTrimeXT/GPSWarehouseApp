@@ -2,10 +2,13 @@ package com.gps.warehouse.ui.assets_screens.inventory
 
 import android.annotation.SuppressLint
 import android.text.Layout
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -51,12 +55,19 @@ fun InventorizationSessionsScreen(
     assetViewModel: AssetViewModel,
     mainViewModel: MainViewModel
 ) {
+    val context = LocalContext.current
+
     val inventorizationSessions by assetViewModel.inventorizationSessions.collectAsState()
     val assetTypes by assetViewModel.assetTypes.collectAsState()
     val assetClasses by assetViewModel.assetClasses.collectAsState()
     val assetClassesUiState by assetViewModel.assetClassesUiState.collectAsState()
     val inventorizationUiState by assetViewModel.inventorizationUiState.collectAsState()
     val permissionDepartments by mainViewModel.permissionDepartments.collectAsState()
+
+    // Состояния для пагинации
+    val hasNext by assetViewModel.sessionsHasNext.collectAsState()
+    val isAppending by assetViewModel.isAppendingSessions.collectAsState()
+    val currentPage by assetViewModel.sessionsCurrentPage.collectAsState()
 
     LaunchedEffect(Unit) {
         assetViewModel.loadAssetTypes()
@@ -87,6 +98,8 @@ fun InventorizationSessionsScreen(
         selectedDepartmentCodes = selectedDepartmentCodes,
         selectedMaterialClasses = selectedMaterialClasses,
         isCreating = isCreating,
+        hasNext = hasNext,
+        isAppending = isAppending,
         onSessionClick = { sessionId, isCompleted ->
             navController.navigate("inventorization_items/$sessionId/$isCompleted")
         },
@@ -102,20 +115,26 @@ fun InventorizationSessionsScreen(
                 materialClasses = materialClasses,
                 startDate = startDate,
                 endDate = endDate,
-                onSuccess = {
+                onSuccess = { message ->  // ← ИЗМЕНЯЕМ: теперь получаем message
                     isCreating = false
                     showCreateDialog = false
                     // Сбрасываем выбор
                     selectedAssetTypeIds = emptySet()
                     selectedDepartmentCodes = emptySet()
                     selectedMaterialClasses = emptySet()
+                    // Показываем Toast с сообщением от сервера
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 },
-                onError = {
+                onError = { error ->  // ← ИЗМЕНЯЕМ: показываем ошибку в Toast
                     isCreating = false
-                    // Ошибку покажет ViewModel через inventorizationUiState,
-                    // но диалог оставим открытым, чтобы можно было поправить
+                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                 }
             )
+        },
+        onLoadMore = {
+            if (!isAppending && hasNext) {
+                assetViewModel.loadInventorizationSessions(page = currentPage + 1, append = true)
+            }
         },
         onRetry = {
             assetViewModel.loadInventorizationSessions()
@@ -140,6 +159,8 @@ fun InventorizationSessionsContent(
     selectedDepartmentCodes: Set<String>,
     selectedMaterialClasses: Set<String>,
     isCreating: Boolean,
+    hasNext: Boolean,
+    isAppending: Boolean,
     onSessionClick: (sessionId: Int, isCompleted: Boolean) -> Unit,
     onShowCreateDialogChange: (Boolean) -> Unit,
     onSelectedAssetTypeIdsChange: (Set<Int>) -> Unit,
@@ -152,10 +173,32 @@ fun InventorizationSessionsContent(
         startDate: String?,
         endDate: String?
     ) -> Unit,
+    onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val listState = rememberLazyListState()
+
+    // Триггер автоподгрузки при приближении к концу списка
+    LaunchedEffect(listState, hasNext, isAppending) {
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val visibleItems = layoutInfo.visibleItemsInfo
+            if (visibleItems.isEmpty()) return@snapshotFlow false
+
+            val lastVisibleItem = visibleItems.last()
+            val totalItems = layoutInfo.totalItemsCount
+
+            // Триггерим за 3 элемента до конца
+            lastVisibleItem.index >= totalItems - 3
+        }.collect { isNearEnd ->
+            if (isNearEnd && hasNext && !isAppending) {
+                onLoadMore()
+            }
+        }
+    }
+
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -180,12 +223,13 @@ fun InventorizationSessionsContent(
                 if (items.isEmpty()) {
                     EmptySessionsState(modifier = Modifier.padding(paddingValues))
                 } else {
-                    androidx.compose.foundation.lazy.LazyColumn(
+                    LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize().padding(paddingValues),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(items) { session ->
+                        items(items, key = { it.sessionId }) { session ->
                             SessionCard(
                                 session = session,
                                 onClick = {
@@ -193,6 +237,23 @@ fun InventorizationSessionsContent(
                                     onSessionClick(session.sessionId, isCompleted)
                                 }
                             )
+                        }
+
+                        // Индикатор подгрузки внизу списка
+                        if (isAppending) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1163,12 +1224,15 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                 selectedAssetTypeIds = emptySet(),
                 selectedDepartmentCodes = emptySet(),
                 isCreating = false,
+                hasNext = true,
+                isAppending = true,
                 onSessionClick = { _, _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
                 onCreateSession = { _, _, _, _, _ -> },
                 onRetry = {},
+                onLoadMore = {},
                 onBackClick = {}
             )
         }

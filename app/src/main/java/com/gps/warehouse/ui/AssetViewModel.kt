@@ -179,6 +179,16 @@ class AssetViewModel @Inject constructor(
     private val _inventorizationSessions = MutableStateFlow<List<InventorizationSessionDto>?>(null)
     val inventorizationSessions = _inventorizationSessions.asStateFlow()
 
+    // === Новые StateFlow для пагинации сессий ===
+    private val _sessionsCurrentPage = MutableStateFlow(1)
+    val sessionsCurrentPage = _sessionsCurrentPage.asStateFlow()
+
+    private val _sessionsHasNext = MutableStateFlow(false)
+    val sessionsHasNext = _sessionsHasNext.asStateFlow()
+
+    private val _isAppendingSessions = MutableStateFlow(false)
+    val isAppendingSessions = _isAppendingSessions.asStateFlow()
+
     private val _inventorizationItems = MutableStateFlow<List<InventorizationItemDto>>(emptyList())
     val inventorizationItems = _inventorizationItems.asStateFlow()
 
@@ -750,38 +760,44 @@ class AssetViewModel @Inject constructor(
     }
 
     // ================== Инвентаризация ==================
-    fun loadInventorizationSessions() {
+    fun loadInventorizationSessions(page: Int = 1, append: Boolean = false) {
         viewModelScope.launch {
             val cachedSessions = localStorage.getCachedInventorySessions()
 
-            if (cachedSessions.isNotEmpty()) {
-                _inventorizationSessions.value = cachedSessions
-                _inventorizationUiState.value =
-                    InventorizationUiState.SessionsLoaded(cachedSessions)
-            }
-
-            if (!networkMonitor.isCurrentlyConnected()) {
-                if (cachedSessions.isEmpty()) {
-                    _inventorizationUiState.value =
-                        InventorizationUiState.Error("Нет сети и нет сохраненных данных")
-                }
-                return@launch
+            if (append) {
+                _isAppendingSessions.value = true
+            } else {
+                _inventorizationUiState.value = InventorizationUiState.Loading
             }
 
             try {
-                val freshSessions =
-                    assetApiService.getInventorizationSessions("Bearer ${getToken()}")
-                _inventorizationSessions.value = freshSessions
-                localStorage.saveInventorySessionsCache(freshSessions)
-                _inventorizationUiState.value = InventorizationUiState.SessionsLoaded(freshSessions)
-            } catch (e: CancellationException) {
-                throw e   // отмена — не ошибка, пробрасываем
-            } catch (e: Exception) {
-                Log.e(TAG, "Ошибка загрузки сессий (используем кэш)", e)
-                if (cachedSessions.isEmpty()) {
-                    _inventorizationUiState.value =
-                        InventorizationUiState.Error(getErrorMessage(e) ?: "Ошибка")
+                val response = assetApiService.getInventorizationSessions(
+                    token = "Bearer ${getToken()}",
+                    page = page,
+                )
+                val uniqueFresh = response.items.distinctBy { it.sessionId }
+                val currentSessions = _inventorizationSessions.value ?: emptyList()
+
+                // Если append=true, добавляем новые элементы в конец, иначе заменяем список
+//                val updatedSessions = if (append) currentSessions + response.items else response.items
+                val updatedSessions = if (append) currentSessions + uniqueFresh else uniqueFresh
+
+                _inventorizationSessions.value = updatedSessions
+                _sessionsCurrentPage.value = page
+                _sessionsHasNext.value = response.hasNext
+
+                // Обновляем UI-состояние только при первой загрузке
+                if (!append) {
+                    localStorage.saveInventorySessionsCache(updatedSessions)
+                    _inventorizationUiState.value = InventorizationUiState.SessionsLoaded(updatedSessions)
                 }
+            } catch (e: Exception) {
+                Log.e(TAG, "Ошибка загрузки сессий инвентаризации: ${e.message}", e)
+                if (!append || cachedSessions.isEmpty()) {
+                    _inventorizationUiState.value = InventorizationUiState.Error(getErrorMessage(e) ?: "Ошибка загрузки сессий")
+                }
+            } finally {
+                _isAppendingSessions.value = false
             }
         }
     }
@@ -945,12 +961,12 @@ class AssetViewModel @Inject constructor(
         materialClasses: List<String>? = null,
         startDate: String? = null,
         endDate: String? = null,
-        onSuccess: () -> Unit = {},
+        onSuccess: (message: String) -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
         viewModelScope.launch {
             try {
-                val sessions = assetApiService.startInventorizationSession(
+                val response = assetApiService.startInventorizationSession(
                     "Bearer ${getToken()}",
                     InventorizationSessionCreateRequest(
                         obj = InventorizationSessionObj(
@@ -962,10 +978,8 @@ class AssetViewModel @Inject constructor(
                         )
                     )
                 )
-                onSuccess()
+                onSuccess(response.message)
                 loadInventorizationSessions()
-            } catch (e: CancellationException) {
-                throw e   // отмена — не ошибка, пробрасываем
             } catch (e: Exception) {
                 val msg = getErrorMessage(e) ?: "Ошибка создания"
                 Log.e(TAG, "startInventorizationSession: $msg", e)
