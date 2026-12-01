@@ -1,5 +1,7 @@
 package com.gps.warehouse.utils
 
+import kotlin.io.encoding.Base64
+
 object InventoryQrParser {
 
     /**
