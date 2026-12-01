@@ -6,8 +6,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,9 +24,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -31,7 +41,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.components.AppIconCow
 import com.gps.warehouse.ui.components.AppIconProd
 import com.gps.warehouse.ui.components.AppIconTest
 import com.gps.warehouse.utils.Constants
@@ -45,18 +57,8 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.sp
-import com.gps.warehouse.ui.components.AppIconCow
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.delay
 
 // ==================== WRAPPER: Связь с ViewModel ====================
@@ -68,11 +70,9 @@ fun LoginScreen(
     val uiState by viewModel.uiState.collectAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    // Локальное состояние для UI, вычисленное из ViewModel
     val isLoading = uiState is MainViewModel.UiState.Loading
     val errorMessage = (uiState as? MainViewModel.UiState.Error)?.message
 
-    // Отслеживаем успешный вход
     LaunchedEffect(uiState) {
         if (uiState is MainViewModel.UiState.LoggedIn) {
             keyboardController?.hide()
@@ -106,17 +106,18 @@ fun LoginScreenContent(
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var isPasswordVisible by rememberSaveable { mutableStateOf(false) }
-    var currentEnv by rememberSaveable { mutableStateOf(Constants.currentEnvironment) }
+
+    // По умолчанию всегда PROD
+    var currentEnv by rememberSaveable { mutableStateOf(Constants.Environment.PROD) }
 
     // === ПАСХАЛКА ===
     var clickCount by rememberSaveable { mutableIntStateOf(0) }
     var showCowIcon by rememberSaveable { mutableStateOf(false) }
 
-    // Сбрасываем счетчик кликов при смене вкладки среды
-    LaunchedEffect(currentEnv) {
-        clickCount = 0
+    LaunchedEffect(Unit) {
+        // Инициализация окружения при старте
+        Constants.setEnvironment(currentEnv)
     }
-    // === Конец пасхалки ===
 
     val focusRequester = remember { FocusRequester() }
     val passwordFocus = remember { FocusRequester() }
@@ -156,7 +157,6 @@ fun LoginScreenContent(
                 targetValue = 0f,
                 animationSpec = keyframes {
                     durationMillis = 400
-                    // значение @ время (мс)
                     -12f at 40
                     12f at 90
                     -8f at 140
@@ -184,40 +184,54 @@ fun LoginScreenContent(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.surface
-                    )
+                    colors = if (isProd) {
+                        // ПРОД: Строгий
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            MaterialTheme.colorScheme.surface,
+                            MaterialTheme.colorScheme.surface
+                        )
+                    } else {
+                        // ТЕСТ: Мягкий, но отчетливо красный/розовый
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFFF44336).copy(alpha = 0.25f),
+                            androidx.compose.ui.graphics.Color(0xFFFFEBEE).copy(alpha = 0.5f),
+                            MaterialTheme.colorScheme.surface
+                        )
+                    }
                 )
             )
     ) {
-        // Декоративные круги (radial gradient, alpha)
+        // Верхний левый круг
         Box(
             modifier = Modifier
-                .size(260.dp)
-                .offset(x = (-60).dp, y = (-40).dp)
+                .size(300.dp)
+                .offset(x = (-80).dp, y = (-60).dp)
                 .background(
                     brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0f)
-                        )
+                        colors = if (isProd) {
+                            listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), androidx.compose.ui.graphics.Color.Transparent)
+                        } else {
+                            listOf(androidx.compose.ui.graphics.Color(0xFFE57373).copy(alpha = 0.4f), androidx.compose.ui.graphics.Color.Transparent)
+                        }
                     ),
                     shape = CircleShape
                 )
         )
+
+        // Нижний правый круг
         Box(
             modifier = Modifier
-                .size(220.dp)
+                .size(260.dp)
                 .align(Alignment.BottomEnd)
-                .offset(x = 50.dp, y = 40.dp)
+                .offset(x = 60.dp, y = 50.dp)
                 .background(
                     brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0f)
-                        )
+                        colors = if (isProd) {
+                            listOf(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f), androidx.compose.ui.graphics.Color.Transparent)
+                        } else {
+                            listOf(androidx.compose.ui.graphics.Color(0xFFFF5252).copy(alpha = 0.3f), androidx.compose.ui.graphics.Color.Transparent)
+                        }
                     ),
                     shape = CircleShape
                 )
@@ -233,35 +247,29 @@ fun LoginScreenContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-
-            // ===== ЛОГОТИП + ЗАГОЛОВОК =====
+// ===== ЛОГОТИП + ЗАГОЛОВОК =====
             AnimatedVisibility(
                 visible = showLogo,
                 enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { -it / 4 }
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-
-                    // Используем Crossfade для плавной замены круга на корову
                     Crossfade(
-                        targetState = showCowIcon && currentEnv == Constants.Environment.TEST,
+                        targetState = showCowIcon,
                         animationSpec = tween(400),
                         label = "IconSwitch"
                     ) { isCow ->
                         if (isCow) {
                             // --- ПАСХАЛКА: Корова ---
-                            // Увеличиваем ширину, чтобы корова влезла целиком, не обрезаясь
                             Box(
                                 modifier = Modifier
                                     .width(850.dp)
                                     .height(240.dp)
-                                    .clickable { // Клик по корове, чтобы убрать её (или можно убрать клик, если нужно только 5 раз)
-                                        if (currentEnv == Constants.Environment.TEST) {
-                                            clickCount++
-                                            if (clickCount >= 5) {
-                                                showCowIcon = false
-                                                clickCount = 0
-                                            }
-                                        }
+                                    // Зависание убирается, если кликнуть по корове (передаем showCowIcon как ключ)
+                                    .pointerInput(showCowIcon) {
+                                        detectTapGestures(
+                                            onTap = { showCowIcon = false },
+                                            onLongPress = { showCowIcon = false }
+                                        )
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -278,21 +286,39 @@ fun LoginScreenContent(
                                     .size(140.dp)
                                     .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
                                     .clip(CircleShape)
-                                    .clickable {
-                                        if (currentEnv == Constants.Environment.TEST) {
-                                            clickCount++
-                                            if (clickCount >= 5) {
-                                                showCowIcon = true
-                                                clickCount = 0
+                                    // ВАЖНО: передаем isProd и clickCount в ключи, чтобы pointerInput
+                                    // видел актуальные значения при каждом клике
+                                    .pointerInput(isProd, clickCount) {
+                                        detectTapGestures(
+                                            onTap = {
+                                                clickCount++
+                                                if (clickCount >= 5) {
+                                                    val newEnv = if (isProd) Constants.Environment.TEST else Constants.Environment.PROD
+                                                    currentEnv = newEnv
+                                                    Constants.setEnvironment(newEnv)
+                                                    clickCount = 0
+                                                    if (newEnv == Constants.Environment.PROD) {
+                                                        showCowIcon = false
+                                                    }
+                                                }
+                                            },
+                                            onLongPress = {
+                                                if (!isProd) {
+                                                    showCowIcon = true
+                                                }
                                             }
-                                        }
+                                        )
                                     }
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier.padding(16.dp)
                                 ) {
-                                    if (isProd) AppIconProd() else AppIconTest()
+                                    if (isProd) {
+                                        AppIconProd()
+                                    } else {
+                                        AppIconTest()
+                                    }
                                 }
                             }
                         }
@@ -324,48 +350,7 @@ fun LoginScreenContent(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
 
-                    // --- Кастомный переключатель сред ---
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            EnvSegment(
-                                text = "ТЕСТ",
-                                icon = Icons.Default.BugReport,
-                                selected = !isProd,
-                                enabled = !isLoading,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    currentEnv = Constants.Environment.TEST
-                                    Constants.setEnvironment(Constants.Environment.TEST)
-                                    onClearError()
-                                }
-                            )
-                            EnvSegment(
-                                text = "ПРОД",
-                                icon = Icons.Default.Shield,
-                                selected = isProd,
-                                enabled = !isLoading,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    currentEnv = Constants.Environment.PROD
-                                    Constants.setEnvironment(Constants.Environment.PROD)
-                                    onClearError()
-                                }
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    // --- Карточка формы (с тенью и shake) ---
+                    // Карточка формы (с тенью и shake)
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -381,6 +366,7 @@ fun LoginScreenContent(
                                 .padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            val isUsernameValid = username.isBlank() || username.startsWith("gw", ignoreCase = true)
                             // Логин
                             OutlinedTextField(
                                 value = username,
@@ -400,7 +386,11 @@ fun LoginScreenContent(
                                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                                     cursorColor = MaterialTheme.colorScheme.primary,
                                     focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                    // Перекрашиваем рамку в красный, если ошибка
+                                    errorBorderColor = MaterialTheme.colorScheme.error,
+                                    errorLabelColor = MaterialTheme.colorScheme.error,
+                                    errorLeadingIconColor = MaterialTheme.colorScheme.error
                                 ),
                                 keyboardOptions = KeyboardOptions(
                                     capitalization = KeyboardCapitalization.None,
@@ -409,7 +399,18 @@ fun LoginScreenContent(
                                 ),
                                 keyboardActions = KeyboardActions(
                                     onNext = { passwordFocus.requestFocus() }
-                                )
+                                ),
+
+                                // Проверка на правильность ввода логина
+                                isError = !isUsernameValid,
+                                supportingText = {
+                                    if (!isUsernameValid) {
+                                        Text(
+                                            text = "Логин должен начинаться с 'gw'",
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                },
                             )
 
                             // Пароль
@@ -515,7 +516,7 @@ fun LoginScreenContent(
                                         keyboardController?.hide()
                                         onLoginClick(username.trim(), password)
                                     },
-                                    enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
+                                    enabled = !isLoading && username.isNotBlank() && password.isNotBlank() && isUsernameValid,
                                     interactionSource = btnInteraction,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -570,11 +571,15 @@ fun LoginScreenContent(
                         Constants.Environment.TEST -> Constants.BASE_URL_API_TEST
                         Constants.Environment.PROD -> Constants.BASE_URL_API_PROD
                     }
+
+                    // Добавим легкий визуальный акцент, если мы в тестовой среде
+                    val textColor = if (!isProd) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+
                     Text(
                         text = "API · $apiUrl",
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = textColor,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -582,57 +587,6 @@ fun LoginScreenContent(
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * Кастомный сегмент переключателя среды с плавной анимацией цвета.
- */
-@Composable
-private fun EnvSegment(
-    text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    selected: Boolean,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val bg by androidx.compose.animation.animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary
-        else androidx.compose.ui.graphics.Color.Transparent,
-        animationSpec = tween(250),
-        label = "envBg"
-    )
-    val fg by androidx.compose.animation.animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
-        else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(250),
-        label = "envFg"
-    )
-
-    Surface(
-        onClick = { if (enabled) onClick() },
-        enabled = enabled,
-        shape = RoundedCornerShape(11.dp),
-        color = bg,
-        modifier = modifier.height(44.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = text,
-                color = fg,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
         }
     }
 }
