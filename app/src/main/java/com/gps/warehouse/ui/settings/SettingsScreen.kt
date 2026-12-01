@@ -1,6 +1,9 @@
 package com.gps.warehouse.ui.settings
 
 import android.widget.Toast
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -73,6 +77,9 @@ fun SettingsScreen(
     var currentEnv by remember { mutableStateOf(AppPreferences.getEnvironment(context)) }
     var selectedEnvForNextLogin by remember { mutableStateOf(AppPreferences.getEnvironment(context)) }
 
+    // Пасхалка
+    var showCowIcon by remember { mutableStateOf(false) }
+    val isProd = Constants.currentEnvironment == Constants.Environment.PROD
 
     // Корректировка вкладки если нет прав на Assets
     LaunchedEffect(hasPermissions, savedTabIndex) {
@@ -89,6 +96,13 @@ fun SettingsScreen(
         currentVersionCode = currentVersionCode,
         savedTabIndex = savedTabIndex,
         currentEnv = selectedEnvForNextLogin,
+        isProd = isProd,
+        showCowIcon = showCowIcon,
+        onToggleCow = {
+            if (!isProd) {
+                showCowIcon = !showCowIcon
+            }
+        },
         onEnvSelected = { newEnv ->
             // Сохраняем выбор в настройки, но НЕ применяем к текущей сессии!
             selectedEnvForNextLogin = newEnv
@@ -160,6 +174,9 @@ fun SettingsContent(
     currentVersionCode: Int,
     savedTabIndex: Int,
     currentEnv: Constants.Environment,
+    isProd: Boolean,
+    showCowIcon: Boolean,
+    onToggleCow: () -> Unit,
     onEnvSelected: (Constants.Environment) -> Unit,
     bmList: List<BmListDto>,
     isChecking: Boolean,
@@ -185,12 +202,45 @@ fun SettingsContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Иконка приложения
-            if (Constants.BASE_URL_API.contains("gps-rs")) {
-                AppIconProd()
-            } else {
-//                    AppIconTest()
-                AppIconCow()
+            // ===== ИКОНКА С ПАСХАЛКОЙ =====
+            Crossfade(
+                targetState = showCowIcon,
+                animationSpec = tween(400),
+                label = "SettingsIconSwitch"
+            ) { isCow ->
+                if (isCow) {
+                    // Корова (занимает всю ширину, чтобы влезла целиком)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onTap = { onToggleCow() }, // Клик по корове скрывает её
+                                    onLongPress = { onToggleCow() }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AppIconCow(modifier = Modifier.fillMaxSize())
+                    }
+                } else {
+                    // Обычная иконка (Prod или Test)
+                    Box(
+                        modifier = Modifier
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onLongPress = { onToggleCow() } // Долгое нажатие вызывает корову
+                                )
+                            }
+                    ) {
+                        if (isProd) {
+                            AppIconProd()
+                        } else {
+                            AppIconTest()
+                        }
+                    }
+                }
             }
 
             // Вкладки по умолчанию
@@ -435,6 +485,9 @@ fun SettingsContentPreview_Downloading() {
                 currentVersionCode = 42,
                 savedTabIndex = 1,
                 currentEnv = Constants.Environment.TEST,
+                isProd = false,
+                showCowIcon = true,
+                onToggleCow = {},
                 onEnvSelected = {},
                 bmList = emptyList(),
                 isChecking = false,
@@ -465,6 +518,9 @@ fun SettingsContentPreview_UpdateAvailable() {
                 currentVersionCode = 42,
                 savedTabIndex = 1,
                 currentEnv = Constants.Environment.TEST,
+                isProd = false,
+                showCowIcon = true,
+                onToggleCow = {},
                 onEnvSelected = {},
                 bmList = emptyList(),
                 isChecking = false,
