@@ -137,8 +137,8 @@ fun LoginScreenContent(
     // === Пульсация иконки ===
     val infinite = rememberInfiniteTransition(label = "logoPulse")
     val pulseScale by infinite.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.04f,
+        initialValue = 0.95f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(1600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -228,64 +228,11 @@ fun LoginScreenContent(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
-                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .padding(horizontal = 10.dp, vertical = 10.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-
-            // ===== ЛОГОТИП + ЗАГОЛОВОК =====
-//            AnimatedVisibility(
-//                visible = showLogo,
-//                enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { -it / 4 }
-//            ) {
-//                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-//                    Surface(
-//                        shape = CircleShape,
-//                        color = MaterialTheme.colorScheme.surface,
-//                        shadowElevation = 12.dp,
-//                        tonalElevation = 2.dp,
-//                        modifier = Modifier
-//                            .size(140.dp)
-//                            .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
-//                            .clip(CircleShape)
-//                            .clickable { // Обработка кликов
-//                                if (currentEnv == Constants.Environment.TEST) {
-//                                    clickCount++
-//                                    if (clickCount >= 5) {
-//                                        showCowIcon = !showCowIcon // Переключаем состояние
-//                                        clickCount = 0 // Сбрасываем счетчик
-//                                    }
-//                                }
-//                            }
-//                    ) {
-//                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
-//                            // Логика отображения пасхалки
-//                            if (showCowIcon && currentEnv == Constants.Environment.TEST) {
-//                                AppIconCow(modifier = Modifier.fillMaxSize())
-//                            } else {
-//                                if (isProd) AppIconProd() else AppIconTest()
-//                            }
-//                        }
-//                    }
-//
-//                    Spacer(Modifier.height(14.dp))
-//
-//                    Text(
-//                        text = "Авторизация",
-//                        style = MaterialTheme.typography.headlineSmall,
-//                        fontWeight = FontWeight.Bold,
-//                        letterSpacing = 0.5.sp,
-//                        color = MaterialTheme.colorScheme.onSurface
-//                    )
-//                    Text(
-//                        text = "GPS RS · Складской учёт",
-//                        style = MaterialTheme.typography.bodyMedium,
-//                        color = MaterialTheme.colorScheme.onSurfaceVariant
-//                    )
-//                }
-//            }
-
 
             // ===== ЛОГОТИП + ЗАГОЛОВОК =====
             AnimatedVisibility(
@@ -441,7 +388,7 @@ fun LoginScreenContent(
                                     username = it
                                     if (errorMessage != null) onClearError()
                                 },
-                                label = { Text("Логин / Табельный номер") },
+                                label = { Text("Логин") },
                                 leadingIcon = { Icon(Icons.Default.Person, null) },
                                 modifier = Modifier
                                     .fillMaxWidth()
