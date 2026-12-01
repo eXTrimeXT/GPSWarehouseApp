@@ -59,6 +59,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import com.gps.warehouse.utils.AppPreferences
 import kotlinx.coroutines.delay
 
 // ==================== WRAPPER: Связь с ViewModel ====================
@@ -103,12 +105,15 @@ fun LoginScreenContent(
     onLoginClick: (String, String) -> Unit,
     onClearError: () -> Unit
 ) {
+    val context = LocalContext.current
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var isPasswordVisible by rememberSaveable { mutableStateOf(false) }
 
     // По умолчанию всегда PROD
-    var currentEnv by rememberSaveable { mutableStateOf(Constants.Environment.PROD) }
+    var currentEnv by rememberSaveable {
+        mutableStateOf(AppPreferences.getEnvironment(context))
+    }
 
     // === ПАСХАЛКА ===
     var clickCount by rememberSaveable { mutableIntStateOf(0) }
@@ -296,6 +301,10 @@ fun LoginScreenContent(
                                                     val newEnv = if (isProd) Constants.Environment.TEST else Constants.Environment.PROD
                                                     currentEnv = newEnv
                                                     Constants.setEnvironment(newEnv)
+
+                                                    // СОХРАНЯЕМ в настройки!
+                                                    AppPreferences.setEnvironment(context, newEnv)
+
                                                     clickCount = 0
                                                     if (newEnv == Constants.Environment.PROD) {
                                                         showCowIcon = false

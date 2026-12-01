@@ -69,6 +69,11 @@ fun SettingsScreen(
     // Сохранённый индекс вкладки
     var savedTabIndex by remember { mutableIntStateOf(AppPreferences.getDefaultTab(context)) }
 
+    // состояние среды по умолчанию
+    var currentEnv by remember { mutableStateOf(AppPreferences.getEnvironment(context)) }
+    var selectedEnvForNextLogin by remember { mutableStateOf(AppPreferences.getEnvironment(context)) }
+
+
     // Корректировка вкладки если нет прав на Assets
     LaunchedEffect(hasPermissions, savedTabIndex) {
         if (savedTabIndex == 2 && !hasPermissions) {
@@ -83,6 +88,18 @@ fun SettingsScreen(
         currentVersionName = currentVersionName,
         currentVersionCode = currentVersionCode,
         savedTabIndex = savedTabIndex,
+        currentEnv = selectedEnvForNextLogin,
+        onEnvSelected = { newEnv ->
+            // Сохраняем выбор в настройки, но НЕ применяем к текущей сессии!
+            selectedEnvForNextLogin = newEnv
+            AppPreferences.setEnvironment(context, newEnv)
+
+            Toast.makeText(
+                context,
+                "Среда сохранена. Изменения вступят в силу силу при следующем входе!",
+                Toast.LENGTH_LONG
+            ).show()
+        },
         bmList = bmList,
         isChecking = isChecking,
         isDownloading = isDownloading,
@@ -106,7 +123,8 @@ fun SettingsScreen(
                     if (remote.versionCode > currentVersionCode) {
                         showUpdateDialog = true
                     } else {
-                        Toast.makeText(context, "Установлена последняя версия", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Установлена последняя версия", Toast.LENGTH_SHORT)
+                            .show()
                     }
                 } else {
                     errorMessage = "Ошибка подключения к серверу обновлений."
@@ -141,6 +159,8 @@ fun SettingsContent(
     currentVersionName: String,
     currentVersionCode: Int,
     savedTabIndex: Int,
+    currentEnv: Constants.Environment,
+    onEnvSelected: (Constants.Environment) -> Unit,
     bmList: List<BmListDto>,
     isChecking: Boolean,
     isDownloading: Boolean,
@@ -166,20 +186,24 @@ fun SettingsContent(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
 //            Box(modifier = Modifier.fillMaxWidth().padding(start = 8.dp)){
-                // Иконка приложения
-                if (Constants.BASE_URL_API.contains("gps-rs")) {
-                    AppIconProd()
-                } else {
+            // Иконка приложения
+            if (Constants.BASE_URL_API.contains("gps-rs")) {
+                AppIconProd()
+            } else {
 //                    AppIconTest()
-                    AppIconCow()
-                }
+                AppIconCow()
+            }
 //            }
-            // ================== НАСТРОЙКА ВКЛАДКИ ПО УМОЛЧАНИЮ ==================
+
+            // Вкладки по умолчанию
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Интерфейс", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("Вкладка, открываемая при запуске", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Вкладка, открываемая при запуске",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                     Spacer(Modifier.height(12.dp))
 
                     var expanded by remember { mutableStateOf(false) }
@@ -219,7 +243,77 @@ fun SettingsContent(
                 }
             }
 
-            // === НОВЫЙ БЛОК: Сканирование камерой ===
+            // Выбор среды по умолчанию
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Выбор сервера для подключения", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+
+                    var envExpanded by remember { mutableStateOf(false) }
+
+                    Box {
+                        OutlinedButton(
+                            onClick = { envExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                // Отображаем выбранную среду
+                                text = if (currentEnv == Constants.Environment.PROD) "Продуктивный" else "Тестовый",
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+
+                        DropdownMenu(
+                            expanded = envExpanded,
+                            onDismissRequest = { envExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Продуктивный") },
+                                onClick = {
+                                    onEnvSelected(Constants.Environment.PROD)
+                                    envExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (currentEnv == Constants.Environment.PROD) {
+                                        Icon(
+                                            Icons.Default.Check,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Тестовый") },
+                                onClick = {
+                                    onEnvSelected(Constants.Environment.TEST)
+                                    envExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (currentEnv == Constants.Environment.TEST) {
+                                        Icon(
+                                            Icons.Default.Check,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // Перенесли подсказку сюда, чтобы она всегда была видна
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = " Изменения вступят в силу при следующем входе! ",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+
+            // === Блок сканирование камерой ===
             Card(
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -305,8 +399,14 @@ fun SettingsContent(
                             color = DividerDefaults.color
                         )
                         Text("Доступна:", color = MaterialTheme.colorScheme.primary)
-                        Text("Версия: ${remote.versionName}", color = MaterialTheme.colorScheme.primary)
-                        Text("Версия кода: ${remote.versionCode}", color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            "Версия: ${remote.versionName}",
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "Версия кода: ${remote.versionCode}",
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
@@ -336,6 +436,8 @@ fun SettingsContentPreview_Downloading() {
                 currentVersionName = "1.2.3",
                 currentVersionCode = 42,
                 savedTabIndex = 1,
+                currentEnv = Constants.Environment.TEST,
+                onEnvSelected = {},
                 bmList = emptyList(),
                 isChecking = false,
                 isDownloading = true,
@@ -364,6 +466,8 @@ fun SettingsContentPreview_UpdateAvailable() {
                 currentVersionName = "1.2.3",
                 currentVersionCode = 42,
                 savedTabIndex = 1,
+                currentEnv = Constants.Environment.TEST,
+                onEnvSelected = {},
                 bmList = emptyList(),
                 isChecking = false,
                 isDownloading = false,
