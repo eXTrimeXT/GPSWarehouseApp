@@ -28,7 +28,12 @@ data class InventorizationItemDto(
     @SerializedName("is_checked") val isChecked: Boolean,
     @SerializedName("quantity") val quantity: Int?,
     @SerializedName("quantity_fact") val quantityFact: Int?,
-    @SerializedName("checked_by_full_name") val checkedByFullName: String?
+    @SerializedName("checked_by_full_name") val checkedByFullName: String?,
+    @SerializedName("note") val note: String?
+)
+
+data class UpdateItemNoteRequestDto(
+    @SerializedName("note") val note: String?,
 )
 
 data class CheckItemRequest(

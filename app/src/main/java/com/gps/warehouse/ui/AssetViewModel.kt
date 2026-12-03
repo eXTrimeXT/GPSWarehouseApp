@@ -35,6 +35,7 @@ import com.gps.warehouse.data.remote.assets_dto.PaginatedResponse
 import com.gps.warehouse.data.remote.assets_dto.ProcessConfirmationResponseDto
 import com.gps.warehouse.data.remote.assets_dto.SapAssetClassDto
 import com.gps.warehouse.data.remote.assets_dto.TransferActionRequestDto
+import com.gps.warehouse.data.remote.assets_dto.UpdateItemNoteRequestDto
 import com.gps.warehouse.data.remote.assets_dto.map.Workshop
 import com.gps.warehouse.utils.NetworkMonitor
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -297,40 +298,6 @@ class AssetViewModel @Inject constructor(
     }
 
     // Метод получения ПК текущего пользователя
-//    fun loadMyPcs() {
-//        viewModelScope.launch {
-//            val cachedPcs = localStorage.getCachedMyPcs()
-//
-//            if (cachedPcs.isNotEmpty()) {
-//                _myPcsList.value = cachedPcs
-//                _uiState.value = AssetUiState.MyPcsLoaded(cachedPcs)
-//            } else {
-//                _uiState.value = AssetUiState.Loading
-//            }
-//
-//            if (!networkMonitor.isCurrentlyConnected()) {
-//                if (cachedPcs.isEmpty()) {
-//                    _uiState.value = AssetUiState.Error("Нет сети и нет сохраненных данных")
-//                }
-//                return@launch
-//            }
-//
-//            try {
-//                val freshPcs = assetApiService.getMyPcs("Bearer ${getToken()}")
-//                _myPcsList.value = freshPcs
-//                localStorage.saveMyPcsCache(freshPcs)
-//                _uiState.value = AssetUiState.MyPcsLoaded(freshPcs)
-//            } catch (e: CancellationException) {
-//                throw e   // отмена — не ошибка, пробрасываем
-//            } catch (e: Exception) {
-//                Log.e(TAG, "Ошибка загрузки ПК (используем кэш)", e)
-//                if (cachedPcs.isEmpty()) {
-//                    _uiState.value = AssetUiState.Error(getErrorMessage(e) ?: "Ошибка загрузки")
-//                }
-//            }
-//        }
-//    }
-
     fun loadMyPcs() {
         viewModelScope.launch {
             val cachedPcs = localStorage.getCachedMyPcs()
@@ -657,58 +624,6 @@ class AssetViewModel @Inject constructor(
     }
 
     // Метод для загрузки деталей актива
-//    fun loadAssetDetails(assetId: Int? = null, materialId: String? = null) {
-//        viewModelScope.launch {
-//            require(assetId != null || materialId != null) { "Должен быть указан assetId или materialId" }
-//
-//            // ИСПРАВЛЕНИЕ: Ищем кэш именно для этого ID!
-//            val cachedDetail = localStorage.getCachedAssetDetail(assetId, materialId)
-//
-//            if (cachedDetail != null) {
-//                _uiState.value = AssetUiState.AssetDetailsLoaded(cachedDetail)
-//                loadAssetHistory(cachedDetail.assetId ?: 0)
-//            } else {
-//                _uiState.value = AssetUiState.Loading
-//            }
-//
-//            if (!networkMonitor.isCurrentlyConnected()) {
-//                if (cachedDetail == null) {
-//                    _uiState.value = AssetUiState.Error("Нет сети и нет сохраненных данных")
-//                }
-//                return@launch
-//            }
-//
-//            try {
-//                val response = assetApiService.getAssets(
-//                    token = "Bearer ${getToken()}",
-//                    page = 1,
-//                    pageSize = 1,
-//                    assetId = assetId,
-//                    materialId = materialId
-//                )
-//
-//                if (response.items.isNotEmpty()) {
-//                    val asset = response.items.first()
-//
-//                    // Сохраняем детали с уникальным ключом для этого ID
-//                    localStorage.saveAssetDetailCache(assetId, materialId, asset)
-//
-//                    _uiState.value = AssetUiState.AssetDetailsLoaded(asset)
-//                    asset.assetId?.let { id -> loadAssetHistory(id) }
-//                } else {
-//                    if (cachedDetail == null) _uiState.value = AssetUiState.Error("Актив не найден")
-//                }
-//            } catch (e: CancellationException) {
-//                throw e   // отмена — не ошибка, пробрасываем
-//            } catch (e: Exception) {
-//                Log.e(TAG, "Ошибка загрузки деталей актива (используем кэш)", e)
-//                if (cachedDetail == null) {
-//                    _uiState.value = AssetUiState.Error(getErrorMessage(e) ?: "Ошибка загрузки")
-//                }
-//            }
-//        }
-//    }
-
     fun loadAssetDetails(assetId: Int? = null, materialId: String? = null) {
         viewModelScope.launch {
             require(assetId != null || materialId != null) { "Должен быть указан assetId или materialId" }
@@ -1014,6 +929,43 @@ class AssetViewModel @Inject constructor(
             } catch (e: Exception) {
                 val msg = getErrorMessage(e) ?: "Ошибка проверки актива"
                 Log.e(TAG, "checkInventorizationItem: $msg", e)
+                onError(msg)
+            }
+        }
+    }
+
+    /**
+     * Обновление примечания (note) у элемента инвентаризации.
+     */
+    fun updateInventorizationItemNote(
+        sessionId: Int,
+        inventorizationId: Int,
+        note: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                val response = assetApiService.updateItemNote(
+                    token = "Bearer ${getToken()}",
+                    sessionId = sessionId,
+                    inventorizationId = inventorizationId,
+                    request = UpdateItemNoteRequestDto(note = note.takeIf { it.isNotBlank() })
+                )
+                if (response.isSuccessful) {
+                    onSuccess()
+                } else {
+                    val errBody = response.errorBody()?.string()
+                    val msg = try {
+                        Gson().fromJson(errBody, ApiErrorResponseDto::class.java)?.detail
+                    } catch (_: Exception) { null }
+                    onError(msg ?: "HTTP ${response.code()}: не удалось сохранить примечание")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = getErrorMessage(e) ?: "Ошибка сохранения примечания"
+                Log.e(TAG, "updateInventorizationItemNote: $msg", e)
                 onError(msg)
             }
         }

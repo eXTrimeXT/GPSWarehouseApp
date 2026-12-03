@@ -30,6 +30,7 @@ import com.gps.warehouse.data.remote.assets_dto.PlaySoundResponse
 import com.gps.warehouse.data.remote.assets_dto.ProcessConfirmationResponseDto
 import com.gps.warehouse.data.remote.assets_dto.SapAssetClassResponseDto
 import com.gps.warehouse.data.remote.assets_dto.TransferActionRequestDto
+import com.gps.warehouse.data.remote.assets_dto.UpdateItemNoteRequestDto
 import com.gps.warehouse.data.remote.assets_dto.map.AssetPosition
 import com.gps.warehouse.data.remote.assets_dto.map.Workshop
 import retrofit2.Response
@@ -144,6 +145,14 @@ interface AssetApiService {
         @Query("is_checked") isChecked: String? = null,
 
     ): PaginatedResponse<InventorizationItemDto>
+
+    @PATCH("inventorization/sessions/{session_id}/items/{inventorization_id}/note")
+    suspend fun updateItemNote(
+        @Header("Authorization") token: String,
+        @Path("session_id") sessionId: Int,
+        @Path("inventorization_id") inventorizationId: Int,
+        @Body request: UpdateItemNoteRequestDto
+    ): Response<Unit>
 
     @POST("inventorization/sessions/")
     suspend fun startInventorizationSession(

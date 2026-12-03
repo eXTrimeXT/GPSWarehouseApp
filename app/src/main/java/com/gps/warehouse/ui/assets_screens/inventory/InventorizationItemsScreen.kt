@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +45,7 @@ import com.gps.warehouse.ui.AssetViewModel
 import com.gps.warehouse.ui.MainViewModel
 import com.gps.warehouse.ui.components.CameraScanButton
 import com.gps.warehouse.ui.components.CameraScannerDialog
+import com.gps.warehouse.ui.components.EditNoteDialog
 import com.gps.warehouse.ui.components.ErrorStateView
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SapBadge
@@ -80,6 +83,10 @@ fun InventorizationItemsScreen(
     var selectedAsset by remember { mutableStateOf<InventorizationItemDto?>(null) }
     var inputQty by remember { mutableStateOf("") }
     var showCompleteDialog by remember { mutableStateOf(false) }
+
+    // === Состояние для диалога редактирования примечания ===
+    var noteDialogItem by remember { mutableStateOf<InventorizationItemDto?>(null) }
+    var isSavingNote by remember { mutableStateOf(false) }
 
     // ID элемента, который нужно выделить ПОСЛЕ перезагрузки списка
     // (когда отсканированный актив скрыт фильтрами или на другой странице)
@@ -127,7 +134,11 @@ fun InventorizationItemsScreen(
             return
         }
         if (isCompleted) {
-            Toast.makeText(context, "Инвентаризация завершена. Изменения невозможны.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                "Инвентаризация завершена. Изменения невозможны.",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
 
@@ -148,8 +159,14 @@ fun InventorizationItemsScreen(
         // === 1. Быстрый локальный поиск в ТЕКУЩЕМ списке ===
         val foundLocally = currentState.items.find {
             (it.assetId != null && it.assetId.toString() == scannedValue) ||
-                    (it.materialId != null && it.materialId.equals(scannedValue, ignoreCase = true)) ||
-                    (it.materialId != null && it.materialId.equals("0${scannedValue}0000", ignoreCase = true)) ||
+                    (it.materialId != null && it.materialId.equals(
+                        scannedValue,
+                        ignoreCase = true
+                    )) ||
+                    (it.materialId != null && it.materialId.equals(
+                        "0${scannedValue}0000",
+                        ignoreCase = true
+                    )) ||
                     it.serialNumber.equals(scannedValue, ignoreCase = true) ||
                     it.serialNumber.equals(scannedValue.takeLast(18), ignoreCase = true) ||
                     it.inventoryId.equals(scannedValue, ignoreCase = true) ||
@@ -158,7 +175,10 @@ fun InventorizationItemsScreen(
         }
 
         if (foundLocally != null) {
-            Log.d(TAG, "processScannedData: найден локально inventorizationId=${foundLocally.inventorizationId}")
+            Log.d(
+                TAG,
+                "processScannedData: найден локально inventorizationId=${foundLocally.inventorizationId}"
+            )
             toggleSelection(foundLocally)
             return
         }
@@ -168,7 +188,10 @@ fun InventorizationItemsScreen(
             isSearching = true
             try {
                 val (foundAsset, usedValue) = assetViewModel.findAssetByScanValue(scannedValue)
-                Log.d(TAG, "processScannedData: findAssetByScanValue -> assetId=${foundAsset?.assetId}, materialId=${foundAsset?.materialId}, usedValue=$usedValue")
+                Log.d(
+                    TAG,
+                    "processScannedData: findAssetByScanValue -> assetId=${foundAsset?.assetId}, materialId=${foundAsset?.materialId}, usedValue=$usedValue"
+                )
 
                 if (foundAsset == null) {
                     Toast.makeText(
@@ -185,7 +208,10 @@ fun InventorizationItemsScreen(
                     asset = foundAsset,
                     usedValue = usedValue
                 )
-                Log.d(TAG, "processScannedData: findInventorizationItemByAsset -> inventorizationId=${foundItem?.inventorizationId}")
+                Log.d(
+                    TAG,
+                    "processScannedData: findInventorizationItemByAsset -> inventorizationId=${foundItem?.inventorizationId}"
+                )
 
                 if (foundItem == null) {
                     Toast.makeText(
@@ -224,6 +250,7 @@ fun InventorizationItemsScreen(
                             isCheckedFilter = null
                             inventoryId = foundItem.inventoryId
                         }
+
                         !foundItem.serialNumber.isNullOrBlank() -> {
                             Log.d(TAG, "applyFilters: serialNumber=${foundItem.serialNumber}")
                             searchQuery = ""
@@ -232,6 +259,7 @@ fun InventorizationItemsScreen(
                             isCheckedFilter = null
                             serialNumber = foundItem.serialNumber
                         }
+
                         !foundItem.materialId.isNullOrBlank() -> {
                             Log.d(TAG, "applyFilters: materialId=${foundItem.materialId}")
                             searchQuery = ""
@@ -240,6 +268,7 @@ fun InventorizationItemsScreen(
                             isCheckedFilter = null
                             materialId = foundItem.materialId
                         }
+
                         else -> {
                             // Fallback — по названию
                             Log.d(TAG, "applyFilters: searchQuery=${foundItem.assetName}")
@@ -344,7 +373,10 @@ fun InventorizationItemsScreen(
     // ==================== ОТЛОЖЕННОЕ ВЫДЕЛЕНИЕ после перезагрузки списка ====================
     LaunchedEffect(uiState, pendingSelectAssetId) {
         val pendingId = pendingSelectAssetId ?: return@LaunchedEffect
-        Log.d(TAG, "pendingSelect: ждём элемент inventorizationId=$pendingId, uiState=${uiState::class.simpleName}")
+        Log.d(
+            TAG,
+            "pendingSelect: ждём элемент inventorizationId=$pendingId, uiState=${uiState::class.simpleName}"
+        )
 
         when (val s = uiState) {
             is AssetViewModel.AssetUiState.InventorizationItemsLoaded -> {
@@ -358,13 +390,61 @@ fun InventorizationItemsScreen(
                     Log.d(TAG, "pendingSelect: элемент ещё не в списке, ждём дальше")
                 }
             }
+
             is AssetViewModel.AssetUiState.Error -> {
                 Log.e(TAG, "pendingSelect: ошибка загрузки, сбрасываем pending")
                 pendingSelectAssetId = null
-                Toast.makeText(context, "Не удалось загрузить список: ${s.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    "Не удалось загрузить список: ${s.message}",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
+
             else -> Unit
         }
+    }
+
+    // Функция сохранения примечания
+    fun saveNote(item: InventorizationItemDto, newNote: String) {
+        if (isSavingNote) return
+        isSavingNote = true
+        assetViewModel.updateInventorizationItemNote(
+            sessionId = sessionId,
+            inventorizationId = item.inventorizationId,
+            note = newNote,
+            onSuccess = {
+                isSavingNote = false
+                noteDialogItem = null
+                Toast.makeText(context, "Примечание сохранено", Toast.LENGTH_SHORT).show()
+                // Точечно обновляем список с текущими фильтрами, чтобы подтянуть свежий note
+                assetViewModel.loadInventorizationItems(
+                    sessionId = sessionId,
+                    page = 1,
+                    pageSize = 100,
+                    name = searchQuery.takeIf { it.isNotBlank() },
+                    inventoryId = inventoryId.takeIf { it.isNotBlank() },
+                    serialNumber = serialNumber.takeIf { it.isNotBlank() },
+                    materialId = materialId.takeIf { it.isNotBlank() },
+                    isChecked = isCheckedFilter,
+                    append = false,
+                    showCacheOnStart = false,
+                )
+            },
+            onError = { msg ->
+                isSavingNote = false
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }
+        )
+    }
+
+    noteDialogItem?.let { item ->
+        EditNoteDialog(
+            currentNote = item.note.orEmpty(),
+            isLoading = isSavingNote,
+            onDismiss = { if (!isSavingNote) noteDialogItem = null },
+            onSave = { newNote -> saveNote(item, newNote) }
+        )
     }
 
     // ==================== Рендер ====================
@@ -422,7 +502,7 @@ fun InventorizationItemsScreen(
                 materialId = asset.materialId,
                 quantityFact = qty,
                 onSuccess = {
-                    // /check прошёл. Теперь можно перезагрузить список С ТЕКУЩИМИ ФИЛЬТРАМИ
+                    // Check прошёл. Теперь можно перезагрузить список С ТЕКУЩИМИ ФИЛЬТРАМИ
                     // и заново выделить этот же элемент (чтобы обновилось isChecked / quantityFact)
                     pendingSelectAssetId = asset.inventorizationId
                     assetViewModel.loadInventorizationItems(
@@ -481,6 +561,7 @@ fun InventorizationItemsScreen(
         },
         onBackClick = { navController.popBackStack() },
         currentPage = currentPage,
+        onNoteLongClick = { noteDialogItem = it }
     )
 }
 
@@ -527,7 +608,8 @@ fun InventorizationItemsContent(
     onCompleteSession: () -> Unit,
     onDetailsClick: (assetId: Int) -> Unit,
     onRetry: () -> Unit,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onNoteLongClick: (InventorizationItemDto) -> Unit,
 ) {
     val listState = rememberLazyListState()
 
@@ -794,12 +876,17 @@ fun InventorizationItemsContent(
                                 InventoryItemCard(
                                     item = item,
                                     isSelected = selectedAsset?.inventorizationId == item.inventorizationId,
-                                    onClick = { if (!isCompleted && !isSavingFact) onAssetSelect(item) },
+                                    onClick = {
+                                        if (!isCompleted && !isSavingFact) onAssetSelect(
+                                            item
+                                        )
+                                    },
                                     inputQty = if (selectedAsset?.inventorizationId == item.inventorizationId) inputQty else "",
                                     onQtyChange = if (selectedAsset?.inventorizationId == item.inventorizationId) onQtyChange else { _ -> },
                                     onConfirmClick = onConfirmClick,
                                     focusRequester = if (selectedAsset?.inventorizationId == item.inventorizationId) quantityFocusRequester else null,
-                                    isLoading = isSavingFact && selectedAsset?.inventorizationId == item.inventorizationId
+                                    isLoading = isSavingFact && selectedAsset?.inventorizationId == item.inventorizationId,
+                                    onLongClick = { onNoteLongClick(item) }
                                 )
                             }
 
@@ -942,6 +1029,7 @@ fun InventoryItemCard(
     item: InventorizationItemDto,
     isSelected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     inputQty: String = "",
     onQtyChange: (String) -> Unit = {},
     onConfirmClick: () -> Unit = {},
@@ -951,27 +1039,32 @@ fun InventoryItemCard(
     var textFieldValue by remember(inputQty) {
         mutableStateOf(TextFieldValue(text = inputQty, selection = TextRange(inputQty.length)))
     }
-
     LaunchedEffect(inputQty) {
         textFieldValue = TextFieldValue(text = inputQty, selection = TextRange(inputQty.length))
     }
 
     val containerColor = when {
-        isSelected -> {
-            if (item.isChecked) MaterialTheme.colorScheme.tertiaryContainer
-            else MaterialTheme.colorScheme.primaryContainer
-        }
+        isSelected -> if (item.isChecked) MaterialTheme.colorScheme.tertiaryContainer
+        else MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surface
     }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    // Лёгкая вибрация для тактильного отклика
+                    android.os.VibrationEffect.createOneShot(30, android.os.VibrationEffect.DEFAULT_AMPLITUDE)
+                    onLongClick()
+                }
+            ),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            // === Шапка: название + статус + SAP ===
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.assetName,
@@ -984,37 +1077,64 @@ fun InventoryItemCard(
                     imageVector = if (item.isChecked) Icons.Default.CheckCircle else Icons.Default.Error,
                     contentDescription = if (item.isChecked) "Сверено" else "Не сверено",
                     tint = if (item.isChecked) Color(0, 150, 0, 255) else Color.Red,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .weight(0.1f)
+                    modifier = Modifier.size(20.dp).weight(0.1f)
                 )
                 if (item.materialId != null) SapBadge()
             }
 
-            Text(
-                text = "Asset ID: ${item.assetId ?: "Не указан"}",
+            Text("Asset ID: ${item.assetId ?: "Не указан"}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Text(
-                text = "Номер SAP: ${item.materialId ?: "Не указан"}",
+                color = MaterialTheme.colorScheme.primary)
+            Text("Номер SAP: ${item.materialId ?: "Не указан"}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+                color = MaterialTheme.colorScheme.primary)
+            item.serialNumber?.let { Text("Серийный номер: $it", style = MaterialTheme.typography.bodyMedium) }
+            item.inventoryId?.let { Text("Инв. номер: $it", style = MaterialTheme.typography.bodyMedium) }
+            item.checkedByFullName?.let { Text("Отсканировал: $it", style = MaterialTheme.typography.bodyMedium) }
 
-            item.serialNumber?.let {
-                Text("Серийный номер: $it", style = MaterialTheme.typography.bodyMedium)
-            }
-            item.inventoryId?.let {
-                Text("Инв. номер: $it", style = MaterialTheme.typography.bodyMedium)
-            }
-            item.checkedByFullName?.let {
-                Text("Отсканировал: $it", style = MaterialTheme.typography.bodyMedium)
+            // === КОМПАКТНОЕ ОТОБРАЖЕНИЕ ПРИМЕЧАНИЯ ===
+            val hasNote = !item.note.isNullOrBlank()
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .combinedClickable(
+                        onClick = {}, // клик по note не делает ничего, чтобы не конфликтовать с карточкой
+                        onLongClick = onLongClick
+                    ),
+                shape = RoundedCornerShape(8.dp),
+                color = if (hasNote) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.EditNote,
+                        contentDescription = "Примечание",
+                        tint = if (hasNote) MaterialTheme.colorScheme.secondary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (hasNote) item.note!! else "Нет примечания • долгое нажатие, чтобы добавить",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (hasNote) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            // === План / Факт ===
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1030,24 +1150,17 @@ fun InventoryItemCard(
                         modifier = Modifier.weight(1f)
                     ) {
                         if (isLoading) {
-                            Text(
-                                "Сохранение…",
+                            Text("Сохранение…",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                                color = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(4.dp))
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp), strokeWidth = 2.dp,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         } else {
-                            Text(
-                                "Факт:",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("Факт:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                             OutlinedTextField(
                                 value = textFieldValue,
                                 onValueChange = { newValue ->
@@ -1055,18 +1168,12 @@ fun InventoryItemCard(
                                     onQtyChange(newValue.text)
                                 },
                                 placeholder = { Text("0", style = MaterialTheme.typography.bodySmall) },
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number,
-                                    imeAction = ImeAction.Done
-                                ),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { onConfirmClick() }),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(50.dp)
-                                    .then(
-                                        if (focusRequester != null) Modifier.focusRequester(focusRequester)
-                                        else Modifier
-                                    ),
+                                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
                                 singleLine = true,
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -1076,8 +1183,6 @@ fun InventoryItemCard(
                                 shape = MaterialTheme.shapes.small,
                                 enabled = !item.isChecked,
                             )
-
-                            // Если актив не проверен, то показываем кнопку
                             if (!item.isChecked) {
                                 IconButton(
                                     onClick = onConfirmClick,
@@ -1085,8 +1190,7 @@ fun InventoryItemCard(
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
-                                        Icons.Default.Check,
-                                        contentDescription = "Подтвердить",
+                                        Icons.Default.Check, "Подтвердить",
                                         modifier = Modifier.size(18.dp),
                                         tint = if (textFieldValue.text.toIntOrNull() != null)
                                             MaterialTheme.colorScheme.primary
@@ -1133,7 +1237,8 @@ private fun InventorizationItemsContentPreview() {
                             isChecked = true,
                             quantity = 10,
                             quantityFact = 8,
-                            checkedByFullName = "ФИО"
+                            checkedByFullName = "ФИО",
+                            note = null
                         ),
                         InventorizationItemDto(
                             inventorizationId = 2,
@@ -1146,7 +1251,8 @@ private fun InventorizationItemsContentPreview() {
                             isChecked = false,
                             quantity = 5,
                             quantityFact = null,
-                            checkedByFullName = "ФИО"
+                            checkedByFullName = "ФИО",
+                            note = null
                         ),
                         InventorizationItemDto(
                             inventorizationId = 3,
@@ -1159,7 +1265,8 @@ private fun InventorizationItemsContentPreview() {
                             isChecked = false,
                             quantity = 20,
                             quantityFact = null,
-                            checkedByFullName = "ФИО"
+                            checkedByFullName = "ФИО",
+                            note = null
                         )
                     )
                 ),
@@ -1179,7 +1286,8 @@ private fun InventorizationItemsContentPreview() {
                     isChecked = true,
                     quantity = 10,
                     quantityFact = 8,
-                    checkedByFullName = "ФИО"
+                    checkedByFullName = "ФИО",
+                    note = null
                 ),
                 inputQty = "",
                 showCompleteDialog = false,
@@ -1206,7 +1314,8 @@ private fun InventorizationItemsContentPreview() {
                 onMaterialIdChange = {},
                 onInventoryIdChange = {},
                 onSerialNumberChange = {},
-                onIsCheckedFilterChange = {}
+                onIsCheckedFilterChange = {},
+                onNoteLongClick = {}
             )
         }
     }
@@ -1251,7 +1360,8 @@ private fun InventorizationItemsContentPreviewLoading() {
                 onSerialNumberChange = {},
                 onResetFilters = {},
                 onToggleFilters = {},
-                onSearchQueryChange = {}
+                onSearchQueryChange = {},
+                onNoteLongClick = {}
             )
         }
     }
