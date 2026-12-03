@@ -21,6 +21,7 @@ import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateRequest
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateResponse
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionDto
+import com.gps.warehouse.data.remote.assets_dto.InventorizationTaskStatusDto
 import com.gps.warehouse.data.remote.assets_dto.MvzListResponseDto
 import com.gps.warehouse.data.remote.assets_dto.MyPcDto
 import com.gps.warehouse.data.remote.assets_dto.NotificationDto
@@ -158,8 +159,14 @@ interface AssetApiService {
     suspend fun startInventorizationSession(
         @Header("Authorization") token: String,
         @Body request: InventorizationSessionCreateRequest
-//    ): List<InventorizationSessionDto>
     ): InventorizationSessionCreateResponse
+
+    @GET("inventorization/sessions/creation-tasks/latest")
+    suspend fun getLatestCreationTaskStatus(
+        @Header("Authorization") token: String,
+        @Query("limit") limit: Int = 1,
+        @Query("is_completed") isCompleted: Boolean = true,
+    ): Response<List<InventorizationTaskStatusDto>>
 
     @POST("inventorization/sessions/{session_id}/check")
     suspend fun checkInventorizationItem(

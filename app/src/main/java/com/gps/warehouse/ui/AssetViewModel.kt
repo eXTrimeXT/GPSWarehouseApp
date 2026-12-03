@@ -28,6 +28,7 @@ import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateRequest
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionObj
+import com.gps.warehouse.data.remote.assets_dto.InventorizationTaskStatusDto
 import com.gps.warehouse.data.remote.assets_dto.MvzDepartments
 import com.gps.warehouse.data.remote.assets_dto.NotificationDto
 import com.gps.warehouse.data.remote.assets_dto.NotificationResponseDto
@@ -40,9 +41,12 @@ import com.gps.warehouse.data.remote.assets_dto.map.Workshop
 import com.gps.warehouse.utils.NetworkMonitor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -262,6 +266,12 @@ class AssetViewModel @Inject constructor(
     // Элементы инвентаризации (InventorizationItemsScreen)
     private val _inventorizationItemsUiState = MutableStateFlow<AssetUiState>(AssetUiState.Idle)
     val inventorizationItemsUiState = _inventorizationItemsUiState.asStateFlow()
+
+    // StateFlow для хранения статуса текущей задачи создания
+    private val _creationTaskStatus = MutableStateFlow<InventorizationTaskStatusDto?>(null)
+    val creationTaskStatus = _creationTaskStatus.asStateFlow()
+
+    private var pollingJob: Job? = null
 
     // Уведомления (NotificationsScreen)
     private val _notificationsUiState = MutableStateFlow<AssetUiState>(AssetUiState.Idle)
@@ -870,6 +880,44 @@ class AssetViewModel @Inject constructor(
         }
     }
 
+//    fun startInventorizationSession(
+//        assetTypeIds: List<Int>? = null,
+//        departmentCodes: List<String>? = null,
+//        materialClasses: List<String>? = null,
+//        startDate: String? = null,
+//        endDate: String? = null,
+//        onSuccess: (message: String) -> Unit = {},
+//        onError: (String) -> Unit = {}
+//    ) {
+//        viewModelScope.launch {
+//            try {
+//                val response = assetApiService.startInventorizationSession(
+//                    "Bearer ${getToken()}",
+//                    InventorizationSessionCreateRequest(
+//                        obj = InventorizationSessionObj(
+//                            assetTypeIds = assetTypeIds?.takeIf { it.isNotEmpty() },
+//                            departmentCodes = departmentCodes?.takeIf { it.isNotEmpty() },
+//                            materialClasses = materialClasses?.takeIf { it.isNotEmpty() },
+//                            startDate = startDate,
+//                            endDate = endDate
+//                        )
+//                    )
+//                )
+//                onSuccess(response.message)
+//                loadInventorizationSessions()
+//            } catch (e: Exception) {
+//                val msg = getErrorMessage(e) ?: "Ошибка создания"
+//                Log.e(TAG, "startInventorizationSession: $msg", e)
+//                onError(msg)
+//                _inventorizationUiState.value = InventorizationUiState.Error(msg)
+//            }
+//        }
+//    }
+
+
+    /**
+     * Запускает создание сессии и сразу начинает опрос статуса.
+     */
     fun startInventorizationSession(
         assetTypeIds: List<Int>? = null,
         departmentCodes: List<String>? = null,
@@ -893,15 +941,76 @@ class AssetViewModel @Inject constructor(
                         )
                     )
                 )
-                onSuccess(response.message)
-                loadInventorizationSessions()
+
+                if (response.success) {
+                    onSuccess(response.message)
+                    // Запускаем опрос статуса сразу после успешного старта
+                    startPollingTaskStatus()
+                } else {
+                    onError(response.message)
+                }
             } catch (e: Exception) {
                 val msg = getErrorMessage(e) ?: "Ошибка создания"
                 Log.e(TAG, "startInventorizationSession: $msg", e)
                 onError(msg)
-                _inventorizationUiState.value = InventorizationUiState.Error(msg)
             }
         }
+    }
+
+    /**
+     * Запускает периодический опрос сервера о статусе задачи.
+     */
+    private fun startPollingTaskStatus() {
+        pollingJob?.cancel() // Отменяем предыдущий опрос, если был
+        pollingJob = viewModelScope.launch {
+            while (isActive) {
+                fetchLatestTaskStatusInternal()
+
+                val currentStatus = _creationTaskStatus.value?.status
+                // Если задача завершена или упала с ошибкой, останавливаем опрос
+                if (currentStatus == "completed" || currentStatus == "failed") {
+                    if (currentStatus == "completed") {
+                        // Опционально: обновляем список сессий, так как появились новые
+                        loadInventorizationSessions(page = 1, append = false)
+                    }
+                    break
+                }
+
+                delay(3000) // Опрос каждые 3 секунды
+            }
+        }
+    }
+
+    /**
+     * Внутренний метод для получения статуса (без запуска цикла).
+     */
+    private suspend fun fetchLatestTaskStatusInternal() {
+        try {
+            val response = assetApiService.getLatestCreationTaskStatus("Bearer ${getToken()}")
+            if (response.isSuccessful) {
+                _creationTaskStatus.value = (response.body())?.get(0)
+            } else if (response.code() == 404) {
+                // 404 означает, что активных задач нет
+                _creationTaskStatus.value = null
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка при опросе статуса задачи: ${e.message}")
+        }
+    }
+
+    /**
+     * Публичный метод для ручного запроса статуса (например, при нажатии кнопки в ActionBar).
+     */
+    fun checkLatestTaskStatus() {
+        viewModelScope.launch {
+            fetchLatestTaskStatusInternal()
+        }
+    }
+
+    // ВАЖНО: Очищаем Job при уничтожении ViewModel, чтобы избежать утечек памяти
+    override fun onCleared() {
+        super.onCleared()
+        pollingJob?.cancel()
     }
 
     fun checkInventorizationItem(

@@ -46,11 +46,37 @@ data class InventorizationSessionCreateRequest(
     @SerializedName("obj") val obj: InventorizationSessionObj
 )
 
+// Обновленный ответ на POST запрос создания
 data class InventorizationSessionCreateResponse(
     @SerializedName("success") val success: Boolean,
     @SerializedName("message") val message: String,
-    @SerializedName("job_id") val jobId: String,
+    @SerializedName("task_id") val taskId: String,
+    @SerializedName("total_sessions_to_create") val totalSessionsToCreate: Int,
     @SerializedName("creator_employee_id") val creatorEmployeeId: String
+)
+
+// DTO для статуса фоновой задачи
+data class InventorizationTaskStatusDto(
+    @SerializedName("task_id") val taskId: String,
+    @SerializedName("employee_id") val employeeId: String,
+    @SerializedName("status") val status: String, // "pending", "processing", "completed", "failed"
+    @SerializedName("total_sessions_to_create") val totalSessionsToCreate: Int,
+    @SerializedName("created_sessions_count") val createdSessionsCount: Int,
+    @SerializedName("empty_sessions_count") val emptySessionsCount: Int,
+    @SerializedName("progress_percent") val progressPercent: Int,
+    @SerializedName("created_session_ids") val createdSessionIds: List<Int>,
+    @SerializedName("error_message") val errorMessage: String?,
+    @SerializedName("parameters") val parameters: InventorizationTaskParametersDto?,
+    @SerializedName("created_at") val createdAt: String,
+    @SerializedName("updated_at") val updatedAt: String
+)
+
+data class InventorizationTaskParametersDto(
+    @SerializedName("asset_type_ids") val assetTypeIds: List<Int>?,
+    @SerializedName("department_codes") val departmentCodes: List<String>?,
+    @SerializedName("material_classes") val materialClasses: List<String>?,
+    @SerializedName("start_date") val startDate: String?,
+    @SerializedName("end_date") val endDate: String?
 )
 
 data class InventorizationSessionObj(
