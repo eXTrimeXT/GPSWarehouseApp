@@ -1019,18 +1019,22 @@ class AssetViewModel @Inject constructor(
         }
     }
 
-    fun completeInventorizationSession(sessionId: Int) {
+    fun completeInventorizationSession(
+        sessionId: Int,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            _assetDetailsScreenUiState.value = AssetUiState.Loading
             try {
                 assetApiService.completeInventorizationSession("Bearer ${getToken()}", sessionId)
-                // Возвращаемся к списку сессий
                 loadInventorizationSessions()
+                onSuccess()
             } catch (e: CancellationException) {
-                throw e   // отмена — не ошибка, пробрасываем
+                throw e
             } catch (e: Exception) {
-                _assetDetailsScreenUiState.value =
-                    AssetUiState.Error(getErrorMessage(e) ?: "Ошибка завершения сессии")
+                val msg = getErrorMessage(e) ?: "Ошибка завершения сессии"
+                Log.e(TAG, "completeInventorizationSession: $msg", e)
+                onError(msg)
             }
         }
     }

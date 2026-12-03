@@ -73,6 +73,7 @@ fun InventorizationItemsScreen(
     // Индикатор серверного поиска при сканировании
     var isSearching by remember { mutableStateOf(false) }
     var isSavingFact by remember { mutableStateOf(false) }
+    var isCompleting by remember { mutableStateOf(false) }
 
     val cameraScanEnabled by mainViewModel.cameraScanEnabled.collectAsState()
     var showCameraDialog by remember { mutableStateOf(false) }
@@ -446,8 +447,22 @@ fun InventorizationItemsScreen(
         },
         onShowCompleteDialogChange = { showCompleteDialog = it },
         onCompleteSession = {
-            assetViewModel.completeInventorizationSession(sessionId)
-            navController.popBackStack()
+            if (isCompleting) return@InventorizationItemsContent
+            isCompleting = true
+            assetViewModel.completeInventorizationSession(
+                sessionId = sessionId,
+                onSuccess = {
+                    isCompleting = false
+                    showCompleteDialog = false
+                    Toast.makeText(context, "Инвентаризация завершена", Toast.LENGTH_SHORT).show()
+                    navController.popBackStack()
+                },
+                onError = { message ->
+                    isCompleting = false
+                    // Показываем ошибку в диалоге (см. 3.2) + Toast
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                }
+            )
         },
         onDetailsClick = { assetId -> navController.navigate("asset_details/$assetId") },
         onRetry = {
