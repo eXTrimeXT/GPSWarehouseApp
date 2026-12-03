@@ -31,6 +31,7 @@ import com.gps.warehouse.ui.components.UpdateDialog
 import com.gps.warehouse.ui.home.HomeTab
 import com.gps.warehouse.ui.home.isTabFilter
 import com.gps.warehouse.utils.AppPreferences
+import com.gps.warehouse.utils.AppThemeMode
 import com.gps.warehouse.utils.Constants
 import com.gps.warehouse.utils.UpdateManager
 import kotlinx.coroutines.launch
@@ -77,6 +78,9 @@ fun SettingsScreen(
     var currentEnv by remember { mutableStateOf(AppPreferences.getEnvironment(context)) }
     var selectedEnvForNextLogin by remember { mutableStateOf(AppPreferences.getEnvironment(context)) }
 
+    // Собираем текущую тему
+    val themeMode by viewModel.themeMode.collectAsState()
+
     // Пасхалка
     var showCowIcon by remember { mutableStateOf(false) }
     val isProd = Constants.currentEnvironment == Constants.Environment.PROD
@@ -96,6 +100,10 @@ fun SettingsScreen(
         currentVersionCode = currentVersionCode,
         savedTabIndex = savedTabIndex,
         currentEnv = selectedEnvForNextLogin,
+        themeMode = themeMode,
+        onThemeModeSelected = { newMode ->
+            viewModel.setThemeMode(newMode)
+        },
         isProd = isProd,
         showCowIcon = showCowIcon,
         onToggleCow = {
@@ -174,6 +182,8 @@ fun SettingsContent(
     currentVersionCode: Int,
     savedTabIndex: Int,
     currentEnv: Constants.Environment,
+    themeMode: AppThemeMode, // <-- НОВОЕ
+    onThemeModeSelected: (AppThemeMode) -> Unit,
     isProd: Boolean,
     showCowIcon: Boolean,
     onToggleCow: () -> Unit,
@@ -238,6 +248,75 @@ fun SettingsContent(
                             AppIconProd()
                         } else {
                             AppIconTest()
+                        }
+                    }
+                }
+            }
+
+            // Тема оформления
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Тема оформления", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    var themeExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(
+                            onClick = { themeExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = when (themeMode) {
+                                    AppThemeMode.LIGHT -> "Светлая"
+                                    AppThemeMode.DARK -> "Темная"
+                                    AppThemeMode.SYSTEM -> "Системная"
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(
+                            expanded = themeExpanded,
+                            onDismissRequest = { themeExpanded = false }
+                        ) {
+                            // Светлая
+                            DropdownMenuItem(
+                                text = { Text("Светлая") },
+                                onClick = {
+                                    onThemeModeSelected(AppThemeMode.LIGHT)
+                                    themeExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (themeMode == AppThemeMode.LIGHT) {
+                                        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            )
+                            // Темная
+                            DropdownMenuItem(
+                                text = { Text("Темная") },
+                                onClick = {
+                                    onThemeModeSelected(AppThemeMode.DARK)
+                                    themeExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (themeMode == AppThemeMode.DARK) {
+                                        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            )
+                            // Системная
+                            DropdownMenuItem(
+                                text = { Text("Системная") },
+                                onClick = {
+                                    onThemeModeSelected(AppThemeMode.SYSTEM)
+                                    themeExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (themeMode == AppThemeMode.SYSTEM) {
+                                        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -485,6 +564,8 @@ fun SettingsContentPreview_Downloading() {
                 currentVersionCode = 42,
                 savedTabIndex = 1,
                 currentEnv = Constants.Environment.TEST,
+                themeMode = AppThemeMode.LIGHT,
+                onThemeModeSelected = {},
                 isProd = false,
                 showCowIcon = true,
                 onToggleCow = {},
@@ -518,6 +599,8 @@ fun SettingsContentPreview_UpdateAvailable() {
                 currentVersionCode = 42,
                 savedTabIndex = 1,
                 currentEnv = Constants.Environment.TEST,
+                themeMode = AppThemeMode.LIGHT,
+                onThemeModeSelected = {},
                 isProd = false,
                 showCowIcon = true,
                 onToggleCow = {},

@@ -207,6 +207,16 @@ class MainViewModel @Inject constructor(
         _userIsAssetsAdmin.value = localStorage.getCachedIsAssetsAdmin()
     }
 
+    /**
+     * Устанавливает новую тему оформления
+     */
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch {
+            localStorage.setThemeMode(mode) // Сохраняем в хранилище (это обновит themeModeFlow)
+            _themeMode.value = mode         // Мгновенно обновляем UI
+        }
+    }
+
 
     // === Надежное извлечение времени истечения (exp) из JWT ===
     private fun getTokenExpirationTime(token: String): Long? {
