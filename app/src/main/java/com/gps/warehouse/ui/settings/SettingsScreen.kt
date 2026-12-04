@@ -269,6 +269,7 @@ fun SettingsContent(
                                     AppThemeMode.LIGHT -> "Светлая"
                                     AppThemeMode.DARK -> "Темная"
                                     AppThemeMode.SYSTEM -> "Системная"
+                                    AppThemeMode.NEW_YEAR -> "Новогодняя"
                                 },
                                 modifier = Modifier.weight(1f)
                             )

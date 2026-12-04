@@ -62,6 +62,7 @@ import com.gps.warehouse.ui.gps_screens.warehouse.WmsReceiveScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsRequestsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsWriteOffScreen
+import com.gps.warehouse.ui.themes.NewYearThemeWrapper
 import com.gps.warehouse.ui.viewmodels.MobileDevicesViewModel
 import com.gps.warehouse.utils.AppThemeMode
 import com.gps.warehouse.utils.Constants
@@ -121,6 +122,7 @@ class MainActivity : ComponentActivity() {
                     val config = LocalConfiguration.current
                     config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
                 }
+                AppThemeMode.NEW_YEAR -> false
             }
 
 //            LaunchedEffect(uiState) {
@@ -199,7 +201,8 @@ class MainActivity : ComponentActivity() {
                                     mainViewModel.uiState.collect { state ->
                                         when (state) {
                                             is MainViewModel.UiState.LoggedIn -> {
-                                                val currentRoute = navController.currentDestination?.route
+                                                val currentRoute =
+                                                    navController.currentDestination?.route
                                                 if (currentRoute == "login") {
                                                     navController.navigate("home") {
                                                         popUpTo("login") { inclusive = true }
@@ -207,8 +210,10 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             }
+
                                             is MainViewModel.UiState.SessionExpired -> {
-                                                val currentRoute = navController.currentBackStackEntry?.destination?.route
+                                                val currentRoute =
+                                                    navController.currentBackStackEntry?.destination?.route
                                                 if (currentRoute != "login" && currentRoute != null) {
                                                     navController.navigate("login") {
                                                         popUpTo(0) { inclusive = true }
@@ -216,6 +221,7 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             }
+
                                             else -> {
                                                 // Log.e("onCreate", "Error UiState: LoggedIn and SessionExpired is do not work!")
                                             }
@@ -229,7 +235,12 @@ class MainActivity : ComponentActivity() {
                             OfflineBannerOverlay(isOnline = isOnline)
 
                             // startDestination теперь "splash"
-                            NavHost(modifier = Modifier.weight(1f), navController = navController, startDestination = "splash") {
+                            NewYearThemeWrapper(isEnabled = true, isDarkTheme = darkTheme) {
+                            NavHost(
+                                modifier = Modifier.weight(1f),
+                                navController = navController,
+                                startDestination = "splash"
+                            ) {
                                 // === НОВЫЙ ЭКРАН ЗАГРУЗКИ (SPLASH) ===
                                 composable("splash") {
                                     // Используем компонент
@@ -244,6 +255,7 @@ class MainActivity : ComponentActivity() {
                                                     launchSingleTop = true
                                                 }
                                             }
+
                                             is MainViewModel.UiState.Idle,
                                             is MainViewModel.UiState.Error,
                                             is MainViewModel.UiState.SessionExpired -> {
@@ -252,6 +264,7 @@ class MainActivity : ComponentActivity() {
                                                     launchSingleTop = true
                                                 }
                                             }
+
                                             else -> {} // Остаемся на splash, пока состояние Loading
                                         }
                                     }
@@ -441,15 +454,23 @@ class MainActivity : ComponentActivity() {
                                 ) { backStackEntry ->
                                     val assetViewModel: AssetViewModel = hiltViewModel()
 
-                                    val assetTypeId = backStackEntry.arguments?.getString("assetTypeId")?.toIntOrNull()
-                                    val assetTypeName = backStackEntry.arguments?.getString("assetTypeName")
-                                    val serialNumber = backStackEntry.arguments?.getString("serialNumber").orEmpty()
-                                    val inventoryId = backStackEntry.arguments?.getString("inventoryId").orEmpty()
-                                    val materialId = backStackEntry.arguments?.getString("materialId").orEmpty()
+                                    val assetTypeId =
+                                        backStackEntry.arguments?.getString("assetTypeId")
+                                            ?.toIntOrNull()
+                                    val assetTypeName =
+                                        backStackEntry.arguments?.getString("assetTypeName")
+                                    val serialNumber =
+                                        backStackEntry.arguments?.getString("serialNumber")
+                                            .orEmpty()
+                                    val inventoryId =
+                                        backStackEntry.arguments?.getString("inventoryId").orEmpty()
+                                    val materialId =
+                                        backStackEntry.arguments?.getString("materialId").orEmpty()
 
                                     AssetsByTypeScreen(
                                         assetTypeId = assetTypeId,
-                                        assetTypeName = assetTypeName?.replace('+', ' ') ?: "Все активы",
+                                        assetTypeName = assetTypeName?.replace('+', ' ')
+                                            ?: "Все активы",
                                         navController = navController,
                                         assetViewModel = assetViewModel,
                                         mainViewModel = mainViewModel,
@@ -587,8 +608,11 @@ class MainActivity : ComponentActivity() {
                                 composable("inventorization_items/{sessionId}/{isCompleted}") { backStackEntry ->
                                     val assetViewModel: AssetViewModel = hiltViewModel()
 
-                                    val sessionId = backStackEntry.arguments?.getString("sessionId")?.toIntOrNull() ?: 0
-                                    val isCompleted = backStackEntry.arguments?.getString("isCompleted")?.toBoolean() ?: false
+                                    val sessionId = backStackEntry.arguments?.getString("sessionId")
+                                        ?.toIntOrNull() ?: 0
+                                    val isCompleted =
+                                        backStackEntry.arguments?.getString("isCompleted")
+                                            ?.toBoolean() ?: false
 
                                     InventorizationItemsScreen(
                                         sessionId = sessionId,
@@ -623,7 +647,8 @@ class MainActivity : ComponentActivity() {
                                 composable("asset_notifications/asset/{assetId}") { backStackEntry ->
                                     val assetViewModel: AssetViewModel = hiltViewModel()
 
-                                    val assetId = backStackEntry.arguments?.getString("assetId")?.toIntOrNull()
+                                    val assetId = backStackEntry.arguments?.getString("assetId")
+                                        ?.toIntOrNull()
                                     val highlightId by mainViewModel.pendingHighlightNotificationId.collectAsState()
 
                                     NotificationsScreen(
@@ -651,6 +676,7 @@ class MainActivity : ComponentActivity() {
 //                            )
 //                        }
                             }
+                        }
                         }
 
                         // Диалог обновления оставляем во внешнем Box, чтобы он был поверх Column
