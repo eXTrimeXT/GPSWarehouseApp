@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,9 +62,9 @@ private fun FallingSnow(modifier: Modifier = Modifier, isDarkTheme: Boolean) {
         }
     }
 
-    var frame by remember { mutableStateOf(0) }
-    var screenWidth by remember { mutableStateOf(1f) }
-    var screenHeight by remember { mutableStateOf(1f) }
+    var frame by remember { mutableIntStateOf(0) }
+    var screenWidth by remember { mutableFloatStateOf(1f) }
+    var screenHeight by remember { mutableFloatStateOf(1f) }
 
     // Адаптация цвета снега под тему
     val snowColor = if (isDarkTheme) {

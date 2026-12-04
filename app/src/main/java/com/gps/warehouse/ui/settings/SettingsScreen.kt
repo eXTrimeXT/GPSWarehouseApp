@@ -182,7 +182,7 @@ fun SettingsContent(
     currentVersionCode: Int,
     savedTabIndex: Int,
     currentEnv: Constants.Environment,
-    themeMode: AppThemeMode, // <-- НОВОЕ
+    themeMode: AppThemeMode,
     onThemeModeSelected: (AppThemeMode) -> Unit,
     isProd: Boolean,
     showCowIcon: Boolean,
@@ -314,6 +314,19 @@ fun SettingsContent(
                                 },
                                 leadingIcon = {
                                     if (themeMode == AppThemeMode.SYSTEM) {
+                                        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            )
+                            // Новогодняя
+                            DropdownMenuItem(
+                                text = { Text("Новогодняя") },
+                                onClick = {
+                                    onThemeModeSelected(AppThemeMode.NEW_YEAR)
+                                    themeExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (themeMode == AppThemeMode.NEW_YEAR) {
                                         Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
@@ -565,7 +578,7 @@ fun SettingsContentPreview_Downloading() {
                 currentVersionCode = 42,
                 savedTabIndex = 1,
                 currentEnv = Constants.Environment.TEST,
-                themeMode = AppThemeMode.LIGHT,
+                themeMode = AppThemeMode.NEW_YEAR,
                 onThemeModeSelected = {},
                 isProd = false,
                 showCowIcon = true,

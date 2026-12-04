@@ -861,20 +861,20 @@ fun EditReceiveItemDialog(
                     label = {
                         Text(
                             "Заказ", style = MaterialTheme.typography.bodySmall,
-                            color = if (orderField.text.isNotBlank())
-                                MaterialTheme.colorScheme.primary
-                            else
-                                MaterialTheme.colorScheme.error,
+//                            color = if (orderField.text.isNotBlank())
+//                                MaterialTheme.colorScheme.primary
+//                            else
+//                                MaterialTheme.colorScheme.error,
                         )
                     },
-                    modifier = Modifier
-                        .clickable {
-                            clipboard.setText(AnnotatedString(orderField.text))
-                            Toast.makeText(context, "Номер заказа скопирован", Toast.LENGTH_SHORT).show()
-                        },
+                    modifier = Modifier,
+//                        .clickable {
+//                            clipboard.setText(AnnotatedString(orderField.text))
+//                            Toast.makeText(context, "Номер заказа скопирован", Toast.LENGTH_SHORT).show()
+//                        },
                     singleLine = true,
-                    readOnly = isEditing || orderNumber != "",
-                    enabled = !isEditing && orderNumber == "",
+//                    readOnly = isEditing || !orderField.equals(""),
+//                    enabled = !isEditing && orderField.equals(""),
                     textStyle = MaterialTheme.typography.titleMedium
                 )
 

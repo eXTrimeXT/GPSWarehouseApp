@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
             val isOnline by networkMonitor.isOnline.collectAsState(initial = networkMonitor.isCurrentlyConnected())
 
             // Определяем DarkTheme на основе выбранного режима
-            val darkTheme = when (themeMode) {
+            val isDarkTheme = when (themeMode) {
                 AppThemeMode.DARK -> true
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.SYSTEM -> {
@@ -122,7 +122,14 @@ class MainActivity : ComponentActivity() {
                     val config = LocalConfiguration.current
                     config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
                 }
-                AppThemeMode.NEW_YEAR -> false
+                AppThemeMode.NEW_YEAR -> true
+            }
+
+            val isNewYearTheme = when (themeMode){
+                AppThemeMode.DARK -> false
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.SYSTEM -> false
+                AppThemeMode.NEW_YEAR -> true
             }
 
 //            LaunchedEffect(uiState) {
@@ -159,7 +166,7 @@ class MainActivity : ComponentActivity() {
             }
 
             MaterialTheme(
-                colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme(),
+                colorScheme = if (isDarkTheme) darkColorScheme() else lightColorScheme(),
                 typography = Typography()
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -235,7 +242,7 @@ class MainActivity : ComponentActivity() {
                             OfflineBannerOverlay(isOnline = isOnline)
 
                             // startDestination теперь "splash"
-                            NewYearThemeWrapper(isEnabled = true, isDarkTheme = darkTheme) {
+                            NewYearThemeWrapper(isEnabled = isNewYearTheme, isDarkTheme = isDarkTheme) {
                             NavHost(
                                 modifier = Modifier.weight(1f),
                                 navController = navController,
