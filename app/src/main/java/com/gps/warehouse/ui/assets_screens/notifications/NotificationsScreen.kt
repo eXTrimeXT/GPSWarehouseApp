@@ -153,7 +153,7 @@ fun NotificationsScreen(
                                     it.status == "completed"
                                 } else false
 //                        Log.d("NotificationScreen", "isCompleted=$isCompleted ${notification.sessionId}")
-                        navController.navigate("inventorization_items/${notification.sessionId}/${isCompleted}")
+                        navController.navigate("inventorization_items/${notification.sessionId}")
                     }
                 }
             }

@@ -244,9 +244,9 @@ fun InventorizationSessionsScreen(
 
                     // Переходим в сессию с подсветкой
                     val route = if (highlightId != null) {
-                        "inventorization_items/${session.sessionId}/$isCompleted?highlightId=$highlightId"
+                        "inventorization_items/${session.sessionId}?highlightId=$highlightId"
                     } else {
-                        "inventorization_items/${session.sessionId}/$isCompleted"
+                        "inventorization_items/${session.sessionId}"
                     }
 
                     Log.d("SCAN_DEBUG", "Navigating to: $route")
@@ -254,16 +254,14 @@ fun InventorizationSessionsScreen(
                     Toast.makeText(context, "Переход в сессию #${session.sessionId}", Toast.LENGTH_SHORT).show()
                 } else {
                     // Актив не найден — переходим без подсветки
-                    val isCompleted = session.status == "completed"
                     Log.d("SCAN_DEBUG", "Asset not found, navigating without highlight")
-                    navController.navigate("inventorization_items/${session.sessionId}/$isCompleted")
+                    navController.navigate("inventorization_items/${session.sessionId}")
                     Toast.makeText(context, "Актив не найден в базе", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 Log.e("SCAN_DEBUG", "Error during auto-navigation", e)
                 // Ошибка — просто переходим в сессию
-                val isCompleted = session.status == "completed"
-                navController.navigate("inventorization_items/${session.sessionId}/$isCompleted")
+                navController.navigate("inventorization_items/${session.sessionId}")
             }
 
             // Сбрасываем состояние
@@ -354,8 +352,8 @@ fun InventorizationSessionsScreen(
         onRefreshCheckLastStatus = { assetViewModel.checkLatestTaskStatus() },
         onShowProgressDialog = { showProgressDialog = true },
         onHideProgressDialog = { showProgressDialog = false },
-        onSessionClick = { sessionId, isCompleted ->
-            navController.navigate("inventorization_items/$sessionId/$isCompleted")
+        onSessionClick = { sessionId ->
+            navController.navigate("inventorization_items/$sessionId")
         },
         onShowCreateDialogChange = { showCreateDialog = it },
         onSelectedAssetTypeIdsChange = { selectedAssetTypeIds = it },
@@ -443,7 +441,7 @@ fun InventorizationSessionsContent(
     onRefreshCheckLastStatus: () -> Unit,
     onShowProgressDialog: () -> Unit,
     onHideProgressDialog: () -> Unit,
-    onSessionClick: (sessionId: Int, isCompleted: Boolean) -> Unit,
+    onSessionClick: (sessionId: Int) -> Unit,
     onShowCreateDialogChange: (Boolean) -> Unit,
     onSelectedAssetTypeIdsChange: (Set<Int>) -> Unit,
     onSelectedDepartmentCodesChange: (Set<String>) -> Unit,
@@ -502,20 +500,51 @@ fun InventorizationSessionsContent(
                             )
                         }
                         // Кнопка статуса создания задач
-                        IconButton(onClick = { onShowProgressDialog() }) {
-                            val icon = when (taskStatus?.status) {
+//                        IconButton(onClick = { onShowProgressDialog() }) {
+//                            val icon = when (taskStatus?.status) {
+//                                "completed" -> Icons.Default.CheckCircle
+//                                "failed" -> Icons.Default.Error
+//                                else -> Icons.Default.Sync
+//                            }
+//                            val tint = when (taskStatus?.status) {
+//                                "completed" -> Color(0xFF009600)
+//                                "failed" -> Color.Red
+//                                else -> MaterialTheme.colorScheme.primary
+//                            }
+//                            Icon(icon, contentDescription = "Статус создания", tint = tint)
+//                            if (taskStatus?.status == "processing" || taskStatus?.status == "pending") {
+//                                Badge(modifier = Modifier.size(8.dp))
+//                            }
+//                        }
+                        // Кнопка статуса создания задач
+                        IconButton(onClick = {
+                            // 1. Сначала запрашиваем актуальный статус с сервера
+                            onRefreshCheckLastStatus()
+                            // 2. Затем открываем диалог
+                            onShowProgressDialog()
+                        }) {
+                            val currentStatus = taskStatus?.status
+                            val icon = when (currentStatus) {
                                 "completed" -> Icons.Default.CheckCircle
                                 "failed" -> Icons.Default.Error
                                 else -> Icons.Default.Sync
                             }
-                            val tint = when (taskStatus?.status) {
+                            val tint = when (currentStatus) {
                                 "completed" -> Color(0xFF009600)
                                 "failed" -> Color.Red
                                 else -> MaterialTheme.colorScheme.primary
                             }
-                            Icon(icon, contentDescription = "Статус создания", tint = tint)
-                            if (taskStatus?.status == "processing" || taskStatus?.status == "pending") {
-                                Badge(modifier = Modifier.size(8.dp))
+
+                            Box(modifier = Modifier.size(24.dp)) {
+                                Icon(
+                                    icon,
+                                    contentDescription = "Статус создания",
+                                    tint = tint,
+                                    modifier = Modifier.align(Alignment.Center)
+                                )
+                                if (currentStatus == "processing" || currentStatus == "pending") {
+                                    Badge(modifier = Modifier.size(8.dp).align(Alignment.TopEnd))
+                                }
                             }
                         }
                     }
@@ -600,7 +629,7 @@ fun InventorizationSessionsContent(
                             OutlinedTextField(
                                 value = materialId,
                                 onValueChange = onMaterialIdChange,
-                                label = { Text("Номер основного средства (SAP)") },
+                                label = { Text("Номер основного средства") },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 shape = RoundedCornerShape(8.dp)
@@ -679,7 +708,7 @@ fun InventorizationSessionsContent(
                                         session = session,
                                         onClick = {
                                             val isCompleted = session.status == "completed"
-                                            onSessionClick(session.sessionId, isCompleted)
+                                            onSessionClick(session.sessionId)
                                         }
                                     )
                                 }
@@ -728,7 +757,11 @@ fun InventorizationSessionsContent(
             InventorizationProgressDialog(
                 taskStatus = taskStatus,
                 onDismiss = { onHideProgressDialog() },
-                onRefresh = { onRefreshCheckLastStatus() }
+                onRefresh = { onRefreshCheckLastStatus() },
+                onSessionClick = { sessionId ->
+                    onHideProgressDialog() // Закрываем диалог
+                    onSessionClick(sessionId) // Переходим к сессии (используем ваш существующий колбэк)
+                }
             )
         }
     }
@@ -978,6 +1011,25 @@ fun CreateInventorySessionDialog(
     var showEndDatePicker by remember { mutableStateOf(false) }
     var showEndTimePicker by remember { mutableStateOf(false) }
 
+    // === ДОБАВЛЯЕМ ПЕРЕМЕННЫЕ ДЛЯ ПОИСКА ===
+    var departmentSearchQuery by remember { mutableStateOf("") }
+    var classSearchQuery by remember { mutableStateOf("") }
+
+    // Фильтрация департаментов (по названию, коду или имени группы)
+    val filteredDepartments = permissionDepartments.filter { dept ->
+        dept != null && (
+                (dept.department?.contains(departmentSearchQuery, ignoreCase = true) == true) ||
+                        (dept.departmentCode?.contains(departmentSearchQuery, ignoreCase = true) == true) ||
+                        (dept.nameGroup?.contains(departmentSearchQuery, ignoreCase = true) == true)
+                )
+    }
+
+    // Фильтрация классов SAP (по коду или названию)
+    val filteredClasses = assetClasses.filter { cls ->
+        cls.materialClass.contains(classSearchQuery, ignoreCase = true) ||
+                cls.materialClassName.contains(classSearchQuery, ignoreCase = true)
+    }
+
     @SuppressLint("DefaultLocale")
     fun formatToIso(dateMillis: Long?, hour: Int, minute: Int): String? {
         if (dateMillis == null) return null
@@ -1063,29 +1115,36 @@ fun CreateInventorySessionDialog(
                 when (selectedTabIndex) {
                     0 -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (permissionDepartments.isEmpty()) {
-                                Text(
-                                    "Нет доступных департаментов с правом записи",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(vertical = 8.dp)
-                                )
-                            } else {
-                                val allDeptCodes =
-                                    permissionDepartments.mapNotNull { it?.departmentCode }.toSet()
+                            // Поле поиска
+                            OutlinedTextField(
+                                value = departmentSearchQuery,
+                                onValueChange = { departmentSearchQuery = it },
+                                placeholder = { Text("Поиск...") },
+                                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(20.dp)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+
+                            if (filteredDepartments.isEmpty() && departmentSearchQuery.isNotBlank()) {
+                                Text("Ничего не найдено", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else if (filteredDepartments.isNotEmpty()) {
+                                val allDeptCodes = filteredDepartments.mapNotNull { it?.departmentCode }.toSet()
+
                                 SelectionButtonsRow(
                                     total = allDeptCodes.size,
-                                    selected = selectedDepartmentCodes.size,
+                                    selected = selectedDepartmentCodes.intersect(allDeptCodes).size,
                                     enabled = !isCreating,
-                                    onSelectAll = { onSelectedDepartmentCodesChange(allDeptCodes) },
-                                    onClearAll = { onSelectedDepartmentCodesChange(emptySet()) }
+                                    onSelectAll = { onSelectedDepartmentCodesChange(selectedDepartmentCodes + allDeptCodes) },
+                                    onClearAll = { onSelectedDepartmentCodesChange(selectedDepartmentCodes - allDeptCodes) }
                                 )
+
                                 FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    permissionDepartments.forEach { dept ->
+                                    filteredDepartments.forEach { dept ->
                                         val code = dept?.departmentCode ?: return@forEach
                                         val isSelected = selectedDepartmentCodes.contains(code)
                                         FilterChip(
@@ -1093,19 +1152,12 @@ fun CreateInventorySessionDialog(
                                             selected = isSelected,
                                             enabled = !isCreating,
                                             onClick = {
-                                                val newSet =
-                                                    if (isSelected) selectedDepartmentCodes - code else selectedDepartmentCodes + code
+                                                val newSet = if (isSelected) selectedDepartmentCodes - code else selectedDepartmentCodes + code
                                                 onSelectedDepartmentCodesChange(newSet)
                                             },
                                             label = { Text("$code - ${dept.nameGroup} - ${dept.department}") },
                                             leadingIcon = if (isSelected) {
-                                                {
-                                                    Icon(
-                                                        Icons.Default.Check,
-                                                        null,
-                                                        Modifier.size(16.dp)
-                                                    )
-                                                }
+                                                { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
                                             } else null
                                         )
                                     }
@@ -1116,89 +1168,71 @@ fun CreateInventorySessionDialog(
 
                     1 -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // Поле поиска
+                            OutlinedTextField(
+                                value = classSearchQuery,
+                                onValueChange = { classSearchQuery = it },
+                                placeholder = { Text("Поиск...") },
+                                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(20.dp)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+
                             when (assetClassesUiState) {
                                 is AssetViewModel.AssetClassesUiState.Loading -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 24.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
+                                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
                                         CircularProgressIndicator(modifier = Modifier.size(32.dp))
                                     }
                                 }
-
                                 is AssetViewModel.AssetClassesUiState.Error -> {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            "Ошибка загрузки классов: ${assetClassesUiState.message}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                        OutlinedButton(
-                                            onClick = { onRetry() },
-                                            enabled = !isCreating
-                                        ) {
+                                        Text("Ошибка загрузки классов: ${assetClassesUiState.message}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                                        OutlinedButton(onClick = { onRetry() }, enabled = !isCreating) {
                                             Icon(Icons.Default.Refresh, null, Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text("Повторить")
                                         }
                                     }
                                 }
-
                                 else -> {
-                                    if (assetClasses.isEmpty()) {
-                                        Text(
-                                            text = "Классы SAP не найдены",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(vertical = 8.dp)
-                                        )
-                                    } else {
-                                        val allClassCodes =
-                                            assetClasses.map { it.materialClass }.toSet()
+                                    if (filteredClasses.isEmpty() && classSearchQuery.isNotBlank()) {
+                                        Text("Ничего не найдено", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else if (filteredClasses.isNotEmpty()) {
+                                        val allClassCodes = filteredClasses.map { it.materialClass }.toSet()
+
                                         SelectionButtonsRow(
                                             total = allClassCodes.size,
-                                            selected = selectedMaterialClasses.size,
+                                            selected = selectedMaterialClasses.intersect(allClassCodes).size,
                                             enabled = !isCreating,
-                                            onSelectAll = {
-                                                onSelectedMaterialClassesChange(
-                                                    allClassCodes
-                                                )
-                                            },
-                                            onClearAll = { onSelectedMaterialClassesChange(emptySet()) }
+                                            onSelectAll = { onSelectedMaterialClassesChange(selectedMaterialClasses + allClassCodes) },
+                                            onClearAll = { onSelectedMaterialClassesChange(selectedMaterialClasses - allClassCodes) }
                                         )
+
                                         Text(
                                             "Если выбрать и типы, и классы — сессии создадутся на их пересечение.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+
                                         FlowRow(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
-                                            assetClasses.forEach { cls ->
-                                                val isSelected =
-                                                    selectedMaterialClasses.contains(cls.materialClass)
+                                            filteredClasses.forEach { cls ->
+                                                val isSelected = selectedMaterialClasses.contains(cls.materialClass)
                                                 FilterChip(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     selected = isSelected,
                                                     enabled = !isCreating,
                                                     onClick = {
-                                                        val newSet =
-                                                            if (isSelected) selectedMaterialClasses - cls.materialClass else selectedMaterialClasses + cls.materialClass
+                                                        val newSet = if (isSelected) selectedMaterialClasses - cls.materialClass else selectedMaterialClasses + cls.materialClass
                                                         onSelectedMaterialClassesChange(newSet)
                                                     },
-                                                    label = { Text("${cls.materialClass} - ${cls.materialClassName}") },
+                                                    label = { Text("${cls.materialClass} - ${cls.materialClassShort} - ${cls.materialClassName}") },
                                                     leadingIcon = if (isSelected) {
-                                                        {
-                                                            Icon(
-                                                                Icons.Default.Check,
-                                                                null,
-                                                                Modifier.size(16.dp)
-                                                            )
-                                                        }
+                                                        { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
                                                     } else null
                                                 )
                                             }
@@ -1427,71 +1461,210 @@ fun CreateInventorySessionDialog(
 }
 
 // ==================== ДИАЛОГ ПРОГРЕССА ====================
+//@Composable
+//fun InventorizationProgressDialog(
+//    taskStatus: InventorizationTaskStatusDto,
+//    onDismiss: () -> Unit,
+//    onRefresh: () -> Unit
+//) {
+//    val isCompleted = taskStatus.status == "completed"
+//    val isFailed = taskStatus.status == "failed"
+//    val isProcessing = taskStatus.status == "processing" || taskStatus.status == "pending"
+//
+//    val animatedProgress by animateFloatAsState(
+//        targetValue = taskStatus.progressPercent / 100f,
+//        animationSpec = tween(durationMillis = 500, easing = LinearEasing),
+//        label = "progress"
+//    )
+//
+//    AlertDialog(
+//        onDismissRequest = { if (isCompleted || isFailed) onDismiss() },
+//        title = {
+//            Row(
+//                modifier = Modifier.fillMaxWidth(),
+//                verticalAlignment = Alignment.CenterVertically,
+//                horizontalArrangement = Arrangement.Center
+//            ) {
+//                Icon(
+//                    imageVector = when {
+//                        isCompleted -> Icons.Default.CheckCircle
+//                        isFailed -> Icons.Default.Error
+//                        else -> Icons.Default.Sync
+//                    },
+//                    contentDescription = null,
+//                    tint = when {
+//                        isCompleted -> Color(0xFF009600)
+//                        isFailed -> Color.Red
+//                        else -> MaterialTheme.colorScheme.primary
+//                    },
+//                    modifier = Modifier.size(36.dp)
+//                )
+//                Spacer(Modifier.width(8.dp))
+//                Text(
+//                    text = when {
+//                        isCompleted -> "Сессии созданы"
+//                        isFailed -> "Ошибка создания"
+//                        else -> "Создание сессий..."
+//                    },
+//                    fontWeight = FontWeight.Bold
+//                )
+//            }
+//        },
+//        text = {
+//            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+//                Text(
+//                    text = taskStatus.errorMessage ?: "Обработка данных на сервере",
+//                    color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+//                )
+//                if (!isFailed) {
+//                    Column {
+//                        LinearProgressIndicator(
+//                            progress = { animatedProgress },
+//                            modifier = Modifier
+//                                .fillMaxWidth()
+//                                .height(8.dp),
+//                            color = if (isCompleted) Color(0xFF009600) else MaterialTheme.colorScheme.primary
+//                        )
+//                        Spacer(Modifier.height(4.dp))
+//                        Row(
+//                            modifier = Modifier.fillMaxWidth(),
+//                            horizontalArrangement = Arrangement.SpaceBetween
+//                        ) {
+//                            Text(
+//                                text = "${taskStatus.progressPercent}%",
+//                                style = MaterialTheme.typography.labelMedium,
+//                                fontWeight = FontWeight.Bold
+//                            )
+//                            Text(
+//                                text = "Создано: ${taskStatus.createdSessionsCount} / ${taskStatus.totalSessionsToCreate}",
+//                                style = MaterialTheme.typography.labelMedium,
+//                                color = MaterialTheme.colorScheme.onSurfaceVariant
+//                            )
+//                        }
+//                    }
+//                }
+//                if (taskStatus.emptySessionsCount > 0 && isCompleted) {
+//                    Surface(
+//                        modifier = Modifier.fillMaxWidth(),
+//                        color = MaterialTheme.colorScheme.surfaceVariant,
+//                        shape = MaterialTheme.shapes.small
+//                    ) {
+//                        Text(
+//                            text = "Пустых сессий (без активов): ${taskStatus.emptySessionsCount}",
+//                            modifier = Modifier.padding(8.dp),
+//                            style = MaterialTheme.typography.bodySmall,
+//                            color = MaterialTheme.colorScheme.onSurfaceVariant
+//                        )
+//                    }
+//                }
+//                if (isProcessing) {
+//                    TextButton(
+//                        onClick = onRefresh,
+//                        modifier = Modifier.align(Alignment.End)
+//                    ) {
+//                        Icon(Icons.Default.Refresh, null, Modifier.size(16.dp))
+//                        Spacer(Modifier.width(4.dp))
+//                        Text("Обновить статус")
+//                    }
+//                }
+//            }
+//        },
+//        confirmButton = {
+//            Button(
+//                onClick = onDismiss,
+//                colors = ButtonDefaults.buttonColors(
+//                    containerColor = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+//                )
+//            ) {
+//                Text(if (isFailed || isProcessing) "Свернуть" else "Закрыть")
+//            }
+//        }
+//    )
+//}
+
 @Composable
 fun InventorizationProgressDialog(
     taskStatus: InventorizationTaskStatusDto,
     onDismiss: () -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onSessionClick: ((Int) -> Unit)? = null // Опционально: клик по ID сессии для перехода
 ) {
     val isCompleted = taskStatus.status == "completed"
     val isFailed = taskStatus.status == "failed"
     val isProcessing = taskStatus.status == "processing" || taskStatus.status == "pending"
 
+    // Плавная анимация прогресс-бара
     val animatedProgress by animateFloatAsState(
         targetValue = taskStatus.progressPercent / 100f,
         animationSpec = tween(durationMillis = 500, easing = LinearEasing),
         label = "progress"
     )
 
+    // Форматирование дат для отображения (берем первые 10 символов: YYYY-MM-DD)
+    val startDate = taskStatus.parameters?.startDate?.substring(0, 10) ?: "Не указана"
+    val endDate = taskStatus.parameters?.endDate?.substring(0, 10) ?: "Не указана"
+    val departments = taskStatus.parameters?.departmentCodes?.joinToString(", ") ?: "Все"
+    val materialClasses = taskStatus.parameters?.materialClasses?.joinToString(", ")?.takeIf { it.isNotBlank() }
+//    val assetTypes = taskStatus.parameters?.assetTypeIds?.joinToString(", ")?.takeIf { it.isNotBlank() }
+
     AlertDialog(
         onDismissRequest = { if (isCompleted || isFailed) onDismiss() },
+        icon = {
+            Icon(
+                imageVector = when {
+                    isCompleted -> Icons.Default.CheckCircle
+                    isFailed -> Icons.Default.Error
+                    else -> Icons.Default.Sync
+                },
+                contentDescription = null,
+                tint = when {
+                    isCompleted -> Color(0, 150, 0, 255)
+                    isFailed -> Color.Red
+                    else -> MaterialTheme.colorScheme.primary
+                },
+                modifier = Modifier.size(36.dp)
+            )
+        },
         title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = when {
-                        isCompleted -> Icons.Default.CheckCircle
-                        isFailed -> Icons.Default.Error
-                        else -> Icons.Default.Sync
-                    },
-                    contentDescription = null,
-                    tint = when {
-                        isCompleted -> Color(0xFF009600)
-                        isFailed -> Color.Red
-                        else -> MaterialTheme.colorScheme.primary
-                    },
-                    modifier = Modifier.size(36.dp)
-                )
-                Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = when {
-                        isCompleted -> "Сессии созданы"
+                        isCompleted -> "Сессии успешно созданы"
                         isFailed -> "Ошибка создания"
                         else -> "Создание сессий..."
                     },
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge
+                )
+                // Показываем время выполнения или инициатора мелким шрифтом
+                Text(
+                    text = "Инициатор: ${taskStatus.employeeId}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()), // Добавляем скролл на случай длинного списка
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // 1. Статус / Ошибка
                 Text(
                     text = taskStatus.errorMessage ?: "Обработка данных на сервере",
-                    color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                    color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium
                 )
+
+                // 2. Прогресс (если не failed)
                 if (!isFailed) {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         LinearProgressIndicator(
                             progress = { animatedProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp),
-                            color = if (isCompleted) Color(0xFF009600) else MaterialTheme.colorScheme.primary
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
+                            color = if (isCompleted) Color(0, 150, 0, 255) else MaterialTheme.colorScheme.primary
                         )
-                        Spacer(Modifier.height(4.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -1502,27 +1675,125 @@ fun InventorizationProgressDialog(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Создано: ${taskStatus.createdSessionsCount} / ${taskStatus.totalSessionsToCreate}",
+                                text = "Создано: ${taskStatus.createdSessionsCount} из ${taskStatus.totalSessionsToCreate}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
-                if (taskStatus.emptySessionsCount > 0 && isCompleted) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text(
-                            text = "Пустых сессий (без активов): ${taskStatus.emptySessionsCount}",
-                            modifier = Modifier.padding(8.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
+                // 3. Параметры задачи (в красивой карточке)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Параметры задачи:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Business, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Департаменты: $departments", style = MaterialTheme.typography.bodySmall)
+                        }
+
+                        if (!materialClasses.isNullOrBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.AutoMirrored.Filled.Label, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Классы SAP: $materialClasses", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+
+                        // TODO: Добавить отображение департаментов, классов и типов строкой
+//                        if (!assetTypes.isNullOrBlank()) {
+//                            Row(verticalAlignment = Alignment.CenterVertically) {
+//                                Icon(Icons.AutoMirrored.Filled.Label, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+//                                Spacer(Modifier.width(8.dp))
+//                                Text("Классы SAP: $materialClasses", style = MaterialTheme.typography.bodySmall)
+//                            }
+//                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.DateRange, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Период: $startDate – $endDate", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
+
+                // 4. Результаты (только при завершении)
+                if (isCompleted) {
+                    if (taskStatus.emptySessionsCount > 0) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                            shape = MaterialTheme.shapes.small
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Info, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Пустых сессий (без активов): ${taskStatus.emptySessionsCount}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
+
+                    // 5. Список созданных сессий (Чипсы)
+                    if (taskStatus.createdSessionIds.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Созданные сессии:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                // Показываем максимум 10 сессий, чтобы не перегружать диалог
+                                taskStatus.createdSessionIds.take(10).forEach { sessionId ->
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier
+                                            .clickable { onSessionClick?.invoke(sessionId) }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = "Сессия #$sessionId",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+                                if (taskStatus.createdSessionIds.size > 10) {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "+${taskStatus.createdSessionIds.size - 10}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 6. Кнопка ручного обновления (если в процессе)
                 if (isProcessing) {
                     TextButton(
                         onClick = onRefresh,
@@ -1542,7 +1813,7 @@ fun InventorizationProgressDialog(
                     containerColor = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
             ) {
-                Text(if (isFailed || isProcessing) "Свернуть" else "Отлично")
+                Text(if (isFailed || isProcessing) "Свернуть" else "Понятно")
             }
         }
     )
@@ -1728,7 +1999,7 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                 onRefreshCheckLastStatus = {},
                 onShowProgressDialog = {},
                 onHideProgressDialog = {},
-                onSessionClick = { _, _ -> },
+                onSessionClick = { _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
@@ -1779,7 +2050,7 @@ private fun InventorizationSessionsContentPreview_Empty() {
                 onRefreshCheckLastStatus = {},
                 onShowProgressDialog = {},
                 onHideProgressDialog = {},
-                onSessionClick = { _, _ -> },
+                onSessionClick = { _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
@@ -1830,7 +2101,7 @@ private fun InventorizationSessionsContentPreview_Loading() {
                 onRefreshCheckLastStatus = {},
                 onShowProgressDialog = {},
                 onHideProgressDialog = {},
-                onSessionClick = { _, _ -> },
+                onSessionClick = { _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
@@ -1881,7 +2152,7 @@ private fun InventorizationSessionsContentPreview_Error() {
                 onRefreshCheckLastStatus = {},
                 onShowProgressDialog = {},
                 onHideProgressDialog = {},
-                onSessionClick = { _, _ -> },
+                onSessionClick = { _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
@@ -1926,11 +2197,11 @@ private fun InventorizationSessionsContentPreview_WithTaskStatus() {
                 selectedMaterialClasses = emptySet(),
                 isCreating = false,
                 hasNext = false,
-                isAppending = false,
+                isAppending = true,
                 taskStatus = InventorizationTaskStatusDto(
                     taskId = "ab0556bf-be2a-4db4-8494-ace0d219ad82",
                     employeeId = "0000015370",
-                    status = "processing",
+                    status = "completed",
                     totalSessionsToCreate = 10,
                     createdSessionsCount = 5,
                     emptySessionsCount = 1,
@@ -1951,7 +2222,7 @@ private fun InventorizationSessionsContentPreview_WithTaskStatus() {
                 onRefreshCheckLastStatus = {},
                 onShowProgressDialog = {},
                 onHideProgressDialog = {},
-                onSessionClick = { _, _ -> },
+                onSessionClick = { _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},

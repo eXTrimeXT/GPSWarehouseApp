@@ -615,18 +615,17 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
-                                composable("inventorization_items/{sessionId}/{isCompleted}") { backStackEntry ->
+                                composable(
+                                    route = "inventorization_items/{sessionId}",
+                                    arguments = listOf(
+                                        navArgument("sessionId") { type = NavType.IntType },
+                                    )
+                                ) { backStackEntry ->
                                     val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    val sessionId = backStackEntry.arguments?.getString("sessionId")
-                                        ?.toIntOrNull() ?: 0
-                                    val isCompleted =
-                                        backStackEntry.arguments?.getString("isCompleted")
-                                            ?.toBoolean() ?: false
+                                    val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
 
                                     InventorizationItemsScreen(
                                         sessionId = sessionId,
-                                        isCompleted = isCompleted,
                                         navController = navController,
                                         assetViewModel = assetViewModel,
                                         mainViewModel = mainViewModel
@@ -634,12 +633,11 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 composable(
-                                    route = "inventorization_items/{sessionId}/{isCompleted}?highlightId={highlightId}",
+                                    route = "inventorization_items/{sessionId}?highlightId={highlightId}",
                                     arguments = listOf(
                                         navArgument("sessionId") { type = NavType.IntType },
-                                        navArgument("isCompleted") { type = NavType.BoolType },
                                         navArgument("highlightId") {
-                                            // 1. ИСПРАВЛЕНИЕ: Используем StringType, так как IntType не поддерживает nullable = true
+                                            // Используем StringType, так как IntType не поддерживает nullable = true
                                             type = NavType.StringType
                                             nullable = true
                                             defaultValue = null
@@ -648,16 +646,14 @@ class MainActivity : ComponentActivity() {
                                 ) { backStackEntry ->
                                     val assetViewModel: AssetViewModel = hiltViewModel()
                                     val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
-                                    val isCompleted = backStackEntry.arguments?.getBoolean("isCompleted") ?: false
 
-                                    // 2. ИСПРАВЛЕНИЕ: Получаем как String и конвертируем в Int?
+                                    // Получаем как String и конвертируем в Int?
                                     val highlightIdStr = backStackEntry.arguments?.getString("highlightId")
                                     val highlightId = highlightIdStr?.toIntOrNull()
 
                                     InventorizationItemsScreen(
                                         sessionId = sessionId,
-                                        isCompleted = isCompleted,
-                                        highlightInventorizationId = highlightId, // <-- Передаем Int?
+                                        highlightInventorizationId = highlightId, // Передаем Int?
                                         navController = navController,
                                         assetViewModel = assetViewModel,
                                         mainViewModel = mainViewModel

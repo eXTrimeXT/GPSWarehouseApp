@@ -61,7 +61,7 @@ private const val TAG = "INVENTORY_SCREEN"
 @Composable
 fun InventorizationItemsScreen(
     sessionId: Int,
-    isCompleted: Boolean,
+//    isCompleted: Boolean,
     highlightInventorizationId: Int? = null,
     navController: NavHostController,
     assetViewModel: AssetViewModel,
@@ -104,6 +104,15 @@ fun InventorizationItemsScreen(
     // === ПАГИНАЦИЯ ===
     var currentPage by remember { mutableIntStateOf(1) }
     var isRequestInFlight by remember { mutableStateOf(false) }
+
+    // Статус сессии
+    val inventorizationSessions by assetViewModel.inventorizationSessions.collectAsState()
+
+    // Используем firstOrNull, чтобы избежать краша, если список пуст или элемент еще не загружен
+    val currentSession = inventorizationSessions?.firstOrNull { it.sessionId == sessionId }
+    val isCompleted = currentSession?.status == "completed"
+
+    Log.d(TAG, "isCompleted = $isCompleted, session found: ${currentSession != null}")
 
     // === ХЕЛПЕР: сброс всех фильтров ===
     fun resetAllFilters() {
@@ -349,6 +358,7 @@ fun InventorizationItemsScreen(
         )
         isRequestInFlight = true
         try {
+            assetViewModel.loadInventorizationSessions(sessionId = sessionId)
             assetViewModel.loadInventorizationItems(
                 sessionId = sessionId,
                 page = currentPage,

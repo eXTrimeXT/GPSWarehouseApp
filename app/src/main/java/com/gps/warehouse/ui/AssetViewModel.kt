@@ -769,63 +769,53 @@ class AssetViewModel @Inject constructor(
     fun loadInventorizationSessions(
         page: Int = 1,
         append: Boolean = false,
+        sessionId: Int? = null,
         serialNumber: String? = null,
         inventoryId: String? = null,
-        materialId: String? = null
+        materialId: String? = null,
     ) {
         viewModelScope.launch {
-            val hasFilters = !serialNumber.isNullOrBlank() ||
-                    !inventoryId.isNullOrBlank() ||
-                    !materialId.isNullOrBlank()
-
+            // Показываем глобальный Loading ТОЛЬКО если мы загружаем полный список (sessionId == null)
             if (append) {
                 _isAppendingSessions.value = true
-            } else if (!hasFilters) {
-                // Показываем загрузку только если нет фильтров
+            } else if (sessionId == null) {
                 _inventorizationUiState.value = InventorizationUiState.Loading
             }
 
-            // Читаем из кэша только если это первая страница и нет фильтров
-            val cachedSessions = if (!hasFilters && page == 1 && !append) {
-                localStorage.getCachedInventorySessions()
-            } else {
-                emptyList()
-            }
-
             try {
-                if (cachedSessions.isNotEmpty()) {
-                    _inventorizationSessions.value = cachedSessions
-                    _inventorizationUiState.value = InventorizationUiState.SessionsLoaded(cachedSessions)
-                }
-
                 val response = assetApiService.getInventorizationSessions(
                     token = "Bearer ${getToken()}",
                     page = page,
+                    sessionId = sessionId, // <-- Передаем sessionId, если запрашиваем конкретную сессию
                     serialNumber = serialNumber,
                     inventoryId = inventoryId,
-                    materialId = materialId
+                    materialId = materialId,
+
                 )
 
                 val uniqueFresh = response.items.distinctBy { it.sessionId }
                 val currentSessions = _inventorizationSessions.value ?: emptyList()
-
                 val updatedSessions = if (append) currentSessions + uniqueFresh else uniqueFresh
 
                 _inventorizationSessions.value = updatedSessions
                 _sessionsCurrentPage.value = page
                 _sessionsHasNext.value = response.hasNext
 
-                // Сохраняем в кэш ТОЛЬКО если нет фильтров и это первая страница
-                if (!hasFilters && page == 1) {
+                // Сохраняем в кэш и обновляем UI ТОЛЬКО для полного списка
+                if (!append && sessionId == null) {
                     localStorage.saveInventorySessionsCache(updatedSessions)
                     _inventorizationUiState.value = InventorizationUiState.SessionsLoaded(updatedSessions)
-                } else if (hasFilters) {
-                    // При фильтрации сразу показываем результат
-                    _inventorizationUiState.value = InventorizationUiState.SessionsLoaded(updatedSessions)
                 }
+                // Если sessionId != null, мы просто обновили данные в фоне, не трогая _inventorizationUiState,
+                // чтобы не перезагружать экран InventorizationItemsScreen
             } catch (e: Exception) {
                 Log.e(TAG, "Ошибка загрузки сессий инвентаризации: ${e.message}", e)
-                _inventorizationUiState.value = InventorizationUiState.Error(getErrorMessage(e) ?: "Ошибка загрузки сессий")
+                if (!append && sessionId == null) {
+                    val cachedSessions = localStorage.getCachedInventorySessions()
+                    if (cachedSessions.isEmpty()) {
+                        _inventorizationUiState.value = InventorizationUiState.Error(getErrorMessage(e) ?: "Ошибка загрузки сессий")
+                    }
+                }
             } finally {
                 _isAppendingSessions.value = false
             }

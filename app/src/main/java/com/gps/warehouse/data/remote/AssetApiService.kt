@@ -140,6 +140,7 @@ interface AssetApiService {
         @Header("Authorization") token: String,
         @Query("page") page: Int = 0,
         @Query("page_size") pageSize: Int = 100,
+        @Query("session_id") sessionId: Int? = null,
         @Query("serial_number") serialNumber: String? = null,
         @Query("inventory_id") inventoryId: String? = null,
         @Query("material_id") materialId: String? = null,
