@@ -24,7 +24,8 @@ data class InventorizationSessionDto(
     @SerializedName("start_date") val startDate: String? = null,
     @SerializedName("end_date") val endDate: String? = null,
     @SerializedName("created_by") val createdBy: String? = null,
-    @SerializedName("created_by_full_name") val createdByFullName: String? = null
+    @SerializedName("created_by_full_name") val createdByFullName: String? = null,
+    @SerializedName("subject_to_inventory") val subjectToInventory: Boolean? = null
 )
 
 data class InventorizationItemDto(
@@ -94,7 +95,8 @@ data class InventorizationSessionObj(
     @SerializedName("department_codes") val departmentCodes: List<String>? = null,
     @SerializedName("material_classes") val materialClasses: List<String>? = null,
     @SerializedName("start_date") val startDate: String? = null,
-    @SerializedName("end_date") val endDate: String? = null
+    @SerializedName("end_date") val endDate: String? = null,
+    @SerializedName("subject_to_inventory") val subjectToInventory: Boolean = false,
 )
 
 data class InventorizationSearchItemDto(

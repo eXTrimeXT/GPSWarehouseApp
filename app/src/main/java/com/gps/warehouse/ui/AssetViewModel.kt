@@ -985,6 +985,7 @@ class AssetViewModel @Inject constructor(
         materialClasses: List<String>? = null,
         startDate: String? = null,
         endDate: String? = null,
+        subjectToInventory: Boolean = false,
         onSuccess: (message: String) -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
@@ -998,7 +999,8 @@ class AssetViewModel @Inject constructor(
                             departmentCodes = departmentCodes?.takeIf { it.isNotEmpty() },
                             materialClasses = materialClasses?.takeIf { it.isNotEmpty() },
                             startDate = startDate,
-                            endDate = endDate
+                            endDate = endDate,
+                            subjectToInventory = subjectToInventory
                         )
                     )
                 )

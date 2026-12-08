@@ -359,7 +359,7 @@ fun InventorizationSessionsScreen(
         onSelectedAssetTypeIdsChange = { selectedAssetTypeIds = it },
         onSelectedDepartmentCodesChange = { selectedDepartmentCodes = it },
         onSelectedMaterialClassesChange = { selectedMaterialClasses = it },
-        onCreateSession = { assetTypeIds, departmentCodes, materialClasses, startDate, endDate ->
+        onCreateSession = { assetTypeIds, departmentCodes, materialClasses, startDate, endDate, subjectToInventory ->
             isCreating = true
             assetViewModel.startInventorizationSession(
                 assetTypeIds = assetTypeIds,
@@ -367,6 +367,7 @@ fun InventorizationSessionsScreen(
                 materialClasses = materialClasses,
                 startDate = startDate,
                 endDate = endDate,
+                subjectToInventory = subjectToInventory,
                 onSuccess = { message ->
                     isCreating = false
                     showCreateDialog = false
@@ -446,7 +447,7 @@ fun InventorizationSessionsContent(
     onSelectedAssetTypeIdsChange: (Set<Int>) -> Unit,
     onSelectedDepartmentCodesChange: (Set<String>) -> Unit,
     onSelectedMaterialClassesChange: (Set<String>) -> Unit,
-    onCreateSession: (assetTypeIds: List<Int>?, departmentCodes: List<String>?, materialClasses: List<String>?, startDate: String?, endDate: String?) -> Unit,
+    onCreateSession: (assetTypeIds: List<Int>?, departmentCodes: List<String>?, materialClasses: List<String>?, startDate: String?, endDate: String?, subjectToInventory: Boolean) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onBackClick: () -> Unit,
@@ -780,8 +781,8 @@ fun InventorizationSessionsContent(
             onSelectedAssetTypeIdsChange = onSelectedAssetTypeIdsChange,
             onSelectedDepartmentCodesChange = onSelectedDepartmentCodesChange,
             onSelectedMaterialClassesChange = onSelectedMaterialClassesChange,
-            onCreateSession = { assetTypeIds, departmentCodes, materialClasses, start, end ->
-                onCreateSession(assetTypeIds, departmentCodes, materialClasses, start, end)
+            onCreateSession = { assetTypeIds, departmentCodes, materialClasses, start, end, subjectToInventory ->
+                onCreateSession(assetTypeIds, departmentCodes, materialClasses, start, end, subjectToInventory)
             },
             onRetry = { onRetry }
         )
@@ -831,6 +832,29 @@ fun SessionCard(session: InventorizationSessionDto, onClick: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            Spacer(Modifier.height(10.dp))
+
+            // TODO: Добавить поле subject_to_inventory
+            // === Флаг "Подлежит инвентаризации" ===
+            val subject = session.subjectToInventory ?: false
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (subject) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (subject) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (subject) "Подлежит описи инвентаризации" else "Не подлежит описи инвентаризации",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (subject) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Spacer(Modifier.height(10.dp))
@@ -994,7 +1018,8 @@ fun CreateInventorySessionDialog(
         departmentCodes: List<String>?,
         materialClasses: List<String>?,
         startDate: String?,
-        endDate: String?
+        endDate: String?,
+        subjectToInventory: Boolean
     ) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -1014,6 +1039,9 @@ fun CreateInventorySessionDialog(
     // === ДОБАВЛЯЕМ ПЕРЕМЕННЫЕ ДЛЯ ПОИСКА ===
     var departmentSearchQuery by remember { mutableStateOf("") }
     var classSearchQuery by remember { mutableStateOf("") }
+
+    // === ДОБАВЛЯЕМ ПЕРЕМЕННУЮ ДЛЯ ЧЕКБОКСА ===
+    var subjectToInventory by remember { mutableStateOf(false) }
 
     // Фильтрация департаментов (по названию, коду или имени группы)
     val filteredDepartments = permissionDepartments.filter { dept ->
@@ -1303,6 +1331,27 @@ fun CreateInventorySessionDialog(
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // === ЧЕКБОКС "Включить в опись" ===
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { subjectToInventory = !subjectToInventory } // Клик по всей строке переключает чекбокс
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = subjectToInventory,
+                            onCheckedChange = { subjectToInventory = it }
+                        )
+                        Text(
+                            text = "Включить в опись",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
+
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
                     Text(
                         "Период инвентаризации:",
                         style = MaterialTheme.typography.labelMedium,
@@ -1373,7 +1422,8 @@ fun CreateInventorySessionDialog(
                             endDateTimeMillis,
                             endTimePickerState.hour,
                             endTimePickerState.minute
-                        )
+                        ),
+                        subjectToInventory
                     )
                 },
                 enabled = isDateRangeValid && hasAnySelection && !isCreating
@@ -1755,7 +1805,7 @@ fun InventorizationProgressDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 // Показываем максимум 10 сессий, чтобы не перегружать диалог
-                                taskStatus.createdSessionIds.take(10).forEach { sessionId ->
+                                taskStatus.createdSessionIds.forEach { sessionId ->
                                     Surface(
                                         shape = RoundedCornerShape(16.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer,
@@ -1775,19 +1825,19 @@ fun InventorizationProgressDialog(
                                         }
                                     }
                                 }
-                                if (taskStatus.createdSessionIds.size > 10) {
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        Text(
-                                            text = "+${taskStatus.createdSessionIds.size - 10}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            modifier = Modifier.padding(horizontal = 4.dp)
-                                        )
-                                    }
-                                }
+//                                if (taskStatus.createdSessionIds.size > 10) {
+//                                    Surface(
+//                                        shape = RoundedCornerShape(16.dp),
+//                                        color = MaterialTheme.colorScheme.surfaceVariant,
+//                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+//                                    ) {
+//                                        Text(
+//                                            text = "+${taskStatus.createdSessionIds.size - 10}",
+//                                            style = MaterialTheme.typography.labelMedium,
+//                                            modifier = Modifier.padding(horizontal = 4.dp)
+//                                        )
+//                                    }
+//                                }
                             }
                         }
                     }
@@ -1906,7 +1956,8 @@ private fun InventorizationSessionsContentPreview_Loaded() {
             startDate = "2026-12-01T00:00:00",
             endDate = "2026-12-31T00:00:00",
             createdBy = "0000015370",
-            createdByFullName = "Малышев Тимур Максимович"
+            createdByFullName = "Малышев Тимур Максимович",
+            subjectToInventory = true
         ),
         InventorizationSessionDto(
             sessionId = 686,
@@ -1925,7 +1976,8 @@ private fun InventorizationSessionsContentPreview_Loaded() {
             startDate = "2026-12-04T08:54:00",
             endDate = "2026-12-06T08:54:00",
             createdBy = "0000012657",
-            createdByFullName = "Евсиков Константин Александрович"
+            createdByFullName = "Евсиков Константин Александрович",
+            subjectToInventory = false
         ),
         InventorizationSessionDto(
             sessionId = 627,
@@ -1944,7 +1996,8 @@ private fun InventorizationSessionsContentPreview_Loaded() {
             startDate = "2026-12-01T00:00:00",
             endDate = "2026-12-17T00:00:00",
             createdBy = "0000015370",
-            createdByFullName = "Малышев Тимур Максимович"
+            createdByFullName = "Малышев Тимур Максимович",
+            subjectToInventory = false
         )
     )
 
@@ -2004,7 +2057,7 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
                 onSelectedMaterialClassesChange = {},
-                onCreateSession = { _, _, _, _, _ -> },
+                onCreateSession = { _, _, _, _, _, _ -> },
                 onLoadMore = {},
                 onRetry = {},
                 onBackClick = {},
@@ -2055,7 +2108,7 @@ private fun InventorizationSessionsContentPreview_Empty() {
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
                 onSelectedMaterialClassesChange = {},
-                onCreateSession = { _, _, _, _, _ -> },
+                onCreateSession = { _, _, _, _, _, _ -> },
                 onLoadMore = {},
                 onRetry = {},
                 onBackClick = {},
@@ -2106,7 +2159,7 @@ private fun InventorizationSessionsContentPreview_Loading() {
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
                 onSelectedMaterialClassesChange = {},
-                onCreateSession = { _, _, _, _, _ -> },
+                onCreateSession = { _, _, _, _, _, _ -> },
                 onLoadMore = {},
                 onRetry = {},
                 onBackClick = {},
@@ -2157,7 +2210,7 @@ private fun InventorizationSessionsContentPreview_Error() {
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
                 onSelectedMaterialClassesChange = {},
-                onCreateSession = { _, _, _, _, _ -> },
+                onCreateSession = { _, _, _, _, _, _ -> },
                 onLoadMore = {},
                 onRetry = {},
                 onBackClick = {},
@@ -2227,7 +2280,7 @@ private fun InventorizationSessionsContentPreview_WithTaskStatus() {
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
                 onSelectedMaterialClassesChange = {},
-                onCreateSession = { _, _, _, _, _ -> },
+                onCreateSession = { _, _, _, _, _, _ -> },
                 onLoadMore = {},
                 onRetry = {},
                 onBackClick = {},
@@ -2272,7 +2325,7 @@ private fun CreateInventorySessionDialogPreview(){
         onSelectedAssetTypeIdsChange = {},
         onSelectedDepartmentCodesChange = {},
         onSelectedMaterialClassesChange = {},
-        onCreateSession = { _, _, _, _, _ -> },
+        onCreateSession = { _, _, _, _, _, _ -> },
         onRetry = {}
     )
 }
