@@ -30,6 +30,6 @@ data class UpdateWmsRequest(
     @SerializedName("sap_a") val sapA: Int,
     @SerializedName("storage_id") val storageId: String,
     @SerializedName("storage") val storage: String,
-    @SerializedName("name") val name: String,
+    @SerializedName("name") val name: String?,
     @SerializedName("token") val token: String
 )

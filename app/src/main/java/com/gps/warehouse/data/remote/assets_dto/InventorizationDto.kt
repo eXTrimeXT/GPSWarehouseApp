@@ -5,9 +5,19 @@ import com.google.gson.annotations.SerializedName
 data class InventorizationSessionDto(
     @SerializedName("session_id") val sessionId: Int,
     @SerializedName("asset_type_id") val assetTypeId: Int?,
-    @SerializedName("department_codes") val departmentCodes: String?, // коды департаментов через ;
-    @SerializedName("asset_type_name") val assetTypeName: String,
-    @SerializedName("asset_type_en_name") val assetTypeEnName: String,
+    @SerializedName("department_codes") val departmentCodes: String?,
+
+    // === НОВЫЕ ОТДЕЛЬНЫЕ ПОЛЯ ===
+    @SerializedName("department_name") val departmentName: String?,
+    @SerializedName("department_shortname") val departmentShortname: String?,
+    @SerializedName("material_class_name") val materialClassName: String?,
+    @SerializedName("material_class_code") val materialClassCode: String?,
+    @SerializedName("asset_type_display_name") val assetTypeDisplayName: String?,
+
+    // Старое поле (для обратной совместимости)
+    @SerializedName("asset_type_name") val assetTypeName: String?,
+    @SerializedName("asset_type_en_name") val assetTypeEnName: String?,
+
     val status: String,
     @SerializedName("status_ru") val statusRu: String,
     @SerializedName("created_at") val createdAt: String,
@@ -85,4 +95,20 @@ data class InventorizationSessionObj(
     @SerializedName("material_classes") val materialClasses: List<String>? = null,
     @SerializedName("start_date") val startDate: String? = null,
     @SerializedName("end_date") val endDate: String? = null
+)
+
+data class InventorizationSearchItemDto(
+    @SerializedName("session_id") val sessionId: Int,
+    @SerializedName("session_status") val sessionStatus: String,
+    @SerializedName("session_status_ru") val sessionStatusRu: String,
+    @SerializedName("department_codes") val departmentCodes: String?,
+    @SerializedName("asset_type_name") val assetTypeName: String?,
+    @SerializedName("inventorization_id") val inventorizationId: Int,
+    @SerializedName("asset_name") val assetName: String,
+    @SerializedName("serial_number") val serialNumber: String?,
+    @SerializedName("inventory_id") val inventoryId: String?,
+    @SerializedName("material_id") val materialId: String?,
+    @SerializedName("is_checked") val isChecked: Boolean,
+    @SerializedName("quantity") val quantity: Int?,
+    @SerializedName("quantity_fact") val quantityFact: Int?
 )

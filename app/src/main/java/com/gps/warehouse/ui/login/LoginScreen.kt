@@ -297,7 +297,7 @@ fun LoginScreenContent(
                                         detectTapGestures(
                                             onTap = {
                                                 clickCount++
-                                                if (clickCount >= 5) {
+                                                if (clickCount >= 1) {
                                                     val newEnv = if (isProd) Constants.Environment.TEST else Constants.Environment.PROD
                                                     currentEnv = newEnv
                                                     Constants.setEnvironment(newEnv)

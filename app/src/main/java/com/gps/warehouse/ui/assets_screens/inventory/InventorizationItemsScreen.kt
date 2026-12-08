@@ -62,6 +62,7 @@ private const val TAG = "INVENTORY_SCREEN"
 fun InventorizationItemsScreen(
     sessionId: Int,
     isCompleted: Boolean,
+    highlightInventorizationId: Int? = null,
     navController: NavHostController,
     assetViewModel: AssetViewModel,
     mainViewModel: MainViewModel
@@ -90,7 +91,7 @@ fun InventorizationItemsScreen(
 
     // ID элемента, который нужно выделить ПОСЛЕ перезагрузки списка
     // (когда отсканированный актив скрыт фильтрами или на другой странице)
-    var pendingSelectAssetId by remember { mutableStateOf<Int?>(null) }
+    var pendingSelectAssetId by remember { mutableStateOf<Int?>(highlightInventorizationId) }
 
     // === ФИЛЬТРЫ ===
     var searchQuery by remember { mutableStateOf("") }

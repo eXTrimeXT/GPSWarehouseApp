@@ -1482,7 +1482,7 @@ fun ReadOnlyInfoSection(asset: AssetResponseDto, onNavigateToParent: (Int) -> Un
         InfoRow(label = "Дата выдачи", value = asset.dateIssue)
         InfoRow(label = "Дата покупки", value = asset.datePurchasing)
         InfoRowWriteOffDate(label = "Дата списания", value = asset.writeOffDate.toString())
-        InfoRow(label = "ОС", value = asset.osName)
+        InfoRow(label = "Операционная система", value = asset.osName)
         asset.parentName?.let { parentName ->
             Row(
                 modifier = Modifier

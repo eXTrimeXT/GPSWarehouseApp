@@ -382,6 +382,125 @@ fun WmsContent(
 }
 
 // ====================== КАРТОЧКА ======================
+//@Composable
+//fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
+//    OutlinedCard(
+//        onClick = onClick,
+//        modifier = Modifier.fillMaxWidth(),
+//        shape = RoundedCornerShape(12.dp),
+//        colors = CardDefaults.outlinedCardColors(
+//            containerColor = MaterialTheme.colorScheme.surface
+//        ),
+//        border = CardDefaults.outlinedCardBorder().copy(width = 1.dp)
+//    ) {
+//        Column(modifier = Modifier.padding(14.dp)) {
+//            Row(
+//                modifier = Modifier.fillMaxWidth(),
+//                horizontalArrangement = Arrangement.SpaceBetween,
+//                verticalAlignment = Alignment.Top
+//            ) {
+//                Text(
+//                    text = item.material ?: "Не указан",
+//                    style = MaterialTheme.typography.titleMedium,
+//                    fontWeight = FontWeight.SemiBold,
+//                    color = MaterialTheme.colorScheme.primary,
+//                    modifier = Modifier
+//                        .weight(1f)
+//                        .padding(end = 8.dp),
+//                    maxLines = 1,
+//                    overflow = TextOverflow.Ellipsis
+//                )
+//                Row(
+//                    verticalAlignment = Alignment.CenterVertically,
+//                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+//                ) {
+//                    Surface(
+//                        shape = RoundedCornerShape(16.dp),
+//                        color = MaterialTheme.colorScheme.primaryContainer
+//                    ) {
+//                        Text(
+//                            text = "${item.qty.toInt()} шт.",
+//                            style = MaterialTheme.typography.labelMedium,
+//                            fontWeight = FontWeight.Medium,
+//                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+//                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+//                        )
+//                    }
+//                    if (item.sapA == 1) SapBadge()
+//                }
+//            }
+//
+//            Spacer(modifier = Modifier.height(10.dp))
+//            HorizontalDivider(
+//                thickness = 1.dp,
+//                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+//            )
+//            Spacer(modifier = Modifier.height(10.dp))
+//
+//            Text(
+//                text = item.name.ifBlank { "Без названия" },
+//                style = MaterialTheme.typography.bodyMedium,
+//                color = MaterialTheme.colorScheme.onSurface,
+//                maxLines = 2,
+//                overflow = TextOverflow.Ellipsis
+//            )
+//
+//            Spacer(modifier = Modifier.height(10.dp))
+//
+//            Row(
+//                modifier = Modifier.fillMaxWidth(),
+//                horizontalArrangement = Arrangement.SpaceBetween,
+//                verticalAlignment = Alignment.CenterVertically
+//            ) {
+//                Row(verticalAlignment = Alignment.CenterVertically) {
+//                    Icon(
+//                        Icons.Outlined.Warehouse,
+//                        "Склад",
+//                        modifier = Modifier.size(16.dp),
+//                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+//                    )
+//                    Spacer(modifier = Modifier.width(6.dp))
+//                    Text(
+////                        text = item.storage.ifBlank { "—" },
+//                        text = if (item.storage.isNullOrBlank()) "—" else item.storage,
+//                        style = MaterialTheme.typography.labelSmall,
+//                        color = MaterialTheme.colorScheme.onSurfaceVariant
+//                    )
+//                }
+//                FlowRow(
+//                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+//                    verticalArrangement = Arrangement.spacedBy(6.dp)
+//                ) {
+//                    Icon(
+//                        Icons.Outlined.LocationOn,
+//                        "Позиция",
+//                        modifier = Modifier.size(16.dp),
+//                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+//                    )
+//
+//                    val positionsToShow = item.position
+//
+//                    if (positionsToShow.isEmpty()) {
+//                        Text("Не выбрано", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
+//                    } else {
+//                        positionsToShow.forEach { pos ->
+//                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+//                                Text(
+//                                    text = pos,
+//                                    style = MaterialTheme.typography.labelMedium,
+//                                    fontWeight = FontWeight.SemiBold,
+//                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+//                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+//                                )
+//                            }
+//                        }
+//                    }
+//                }
+//            }
+//        }
+//    }
+//}
+
 @Composable
 fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
     OutlinedCard(
@@ -400,7 +519,7 @@ fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
                 verticalAlignment = Alignment.Top
             ) {
                 Text(
-                    text = item.material,
+                    text = item.material ?: "Не указан", // Добавлена защита от null
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -429,7 +548,6 @@ fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
                     if (item.sapA == 1) SapBadge()
                 }
             }
-
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(
                 thickness = 1.dp,
@@ -437,8 +555,9 @@ fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(10.dp))
 
+            // === ИСПРАВЛЕНИЕ 1: Безопасная проверка name ===
             Text(
-                text = item.name.ifBlank { "Без названия" },
+                text = if (item.name.isNullOrBlank()) "Без названия" else item.name,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
@@ -446,7 +565,6 @@ fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
             )
 
             Spacer(modifier = Modifier.height(10.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -460,8 +578,10 @@ fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
+
+                    // === ИСПРАВЛЕНИЕ 2: Безопасная проверка storage ===
                     Text(
-                        text = item.storage.ifBlank { "—" },
+                        text = if (item.storage.isNullOrBlank()) "—" else item.storage,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -476,14 +596,22 @@ fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
-
                     val positionsToShow = item.position
 
-                    if (positionsToShow.isEmpty()) {
-                        Text("Не выбрано", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
+                    // === ИСПРАВЛЕНИЕ 3: Безопасная проверка списка позиций ===
+                    if (positionsToShow.isNullOrEmpty()) {
+                        Text(
+                            "Не выбрано",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
                     } else {
                         positionsToShow.forEach { pos ->
-                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
                                 Text(
                                     text = pos,
                                     style = MaterialTheme.typography.labelMedium,
@@ -495,27 +623,6 @@ fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
                         }
                     }
                 }
-//                Row(verticalAlignment = Alignment.CenterVertically) {
-//                    Icon(
-//                        Icons.Outlined.LocationOn,
-//                        "Позиция",
-//                        modifier = Modifier.size(16.dp),
-//                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-//                    )
-//                    Spacer(modifier = Modifier.width(6.dp))
-//                    Surface(
-//                        shape = RoundedCornerShape(6.dp),
-//                        color = MaterialTheme.colorScheme.surfaceContainerHigh
-//                    ) {
-//                        Text(
-//                            text = item.position.toString(),
-//                            style = MaterialTheme.typography.labelSmall,
-//                            fontWeight = FontWeight.Medium,
-//                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-//                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-//                        )
-//                    }
-//                }
             }
         }
     }

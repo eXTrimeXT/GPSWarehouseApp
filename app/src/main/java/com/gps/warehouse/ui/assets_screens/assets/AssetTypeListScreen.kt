@@ -53,7 +53,7 @@ fun AssetTypeListScreen(
     // Собираем состояния из assetTypesUiState
     val assetTypesUiState by assetViewModel.assetTypesUiState.collectAsState()
     val assetTypes by assetViewModel.assetTypes.collectAsState()
-    val gpsPermissions by mainViewModel.gpsPermissions.collectAsState()
+//    val gpsPermissions by mainViewModel.gpsPermissions.collectAsState()
 
     // Сканирование с помощью камеры
     val cameraScanEnabled by mainViewModel.cameraScanEnabled.collectAsState()
@@ -227,7 +227,7 @@ fun AssetTypeListScreen(
         onCameraScanClick = { showCameraDialog = true },
         isSearching = isSearching,
         assetTypes = assetTypes,
-        gpsPermissions = gpsPermissions,
+//        gpsPermissions = gpsPermissions,
         onNavigate = { route -> navController.navigate(route) },
         onBackClick = { navController.popBackStack() },
         onRetry = { assetViewModel.loadAssetTypes() }
@@ -296,7 +296,7 @@ fun AssetTypeListScreenContent(
     onCameraScanClick: () -> Unit,
     isSearching: Boolean,
     assetTypes: List<AssetTypeDto>,
-    gpsPermissions: List<PermissionDto>?,
+//    gpsPermissions: List<PermissionDto>?,
     onNavigate: (String) -> Unit,
     onBackClick: () -> Unit,
     onRetry: () -> Unit
@@ -335,11 +335,12 @@ fun AssetTypeListScreenContent(
             }
             is AssetViewModel.AssetTypesUiState.Loaded,
             is AssetViewModel.AssetTypesUiState.Idle-> {
-                val availableTypes = assetTypes.filter { type ->
-                    gpsPermissions?.any { permission ->
-                        permission.nameGroup.equals(type.enName, ignoreCase = true) && permission.read
-                    } == true
-                }.sortedBy { it.assetTypeId }
+                val availableTypes = assetTypes
+//                    type ->
+//                    gpsPermissions?.any { permission ->
+//                        permission.nameGroup.equals(type.enName, ignoreCase = true) && permission.read
+//                    } == true
+//                }.sortedBy { it.assetTypeId }
 
                 if (availableTypes.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
@@ -552,14 +553,14 @@ fun AssetTypeListScreenPreview_Loaded() {
                 uiState = AssetViewModel.AssetTypesUiState.Loaded(mockAssetTypes),
                 cameraScanEnabled = true,
                 onCameraScanClick = {},
-                isSearching = true,
+                isSearching = false,
                 assetTypes = mockAssetTypes,
-                gpsPermissions = listOf(
-                    PermissionDto(nameGroup = "without_type", read = true, write = true),
-                    PermissionDto(nameGroup = "computer", read = true, write = true),
-                    PermissionDto(nameGroup = "data_collection_equipment", read = true, write = false),
-                    PermissionDto(nameGroup = "network_equipment", read = true, write = true)
-                ),
+//                gpsPermissions = listOf(
+//                    PermissionDto(nameGroup = "without_type", read = true, write = true),
+//                    PermissionDto(nameGroup = "computer", read = true, write = true),
+//                    PermissionDto(nameGroup = "data_collection_equipment", read = true, write = false),
+//                    PermissionDto(nameGroup = "network_equipment", read = true, write = true)
+//                ),
                 onNavigate = {},
                 onBackClick = {},
                 onRetry = {}
@@ -590,9 +591,9 @@ fun AssetTypeListScreenPreview_Empty() {
                 onCameraScanClick = {},
                 isSearching = true,
                 assetTypes = mockAssetTypes,
-                gpsPermissions = listOf(
-                    PermissionDto(nameGroup = "computer", read = false, write = false)
-                ),
+//                gpsPermissions = listOf(
+//                    PermissionDto(nameGroup = "computer", read = false, write = false)
+//                ),
                 onNavigate = {},
                 onBackClick = {},
                 onRetry = {}
@@ -613,12 +614,12 @@ fun AssetTypeListScreenPreview_Loading() {
                 onCameraScanClick = {},
                 isSearching = true,
                 assetTypes = listOf(),
-                gpsPermissions = listOf(
-                    PermissionDto(nameGroup = "without_type", read = true, write = true),
-                    PermissionDto(nameGroup = "computer", read = true, write = true),
-                    PermissionDto(nameGroup = "data_collection_equipment", read = true, write = false),
-                    PermissionDto(nameGroup = "network_equipment", read = true, write = true)
-                ),
+//                gpsPermissions = listOf(
+//                    PermissionDto(nameGroup = "without_type", read = true, write = true),
+//                    PermissionDto(nameGroup = "computer", read = true, write = true),
+//                    PermissionDto(nameGroup = "data_collection_equipment", read = true, write = false),
+//                    PermissionDto(nameGroup = "network_equipment", read = true, write = true)
+//                ),
                 onNavigate = {},
                 onBackClick = {},
                 onRetry = {}

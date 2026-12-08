@@ -21,10 +21,13 @@ import com.gps.warehouse.data.remote.assets_dto.AssetTransferRequestDto
 import com.gps.warehouse.data.remote.assets_dto.AssetTransferRespondResponseDto
 import com.gps.warehouse.data.remote.assets_dto.AssetTransferResponseDto
 import com.gps.warehouse.data.remote.assets_dto.AssetUpdate
+import com.gps.warehouse.data.remote.assets_dto.AssetUserFullResponse
 import com.gps.warehouse.data.remote.assets_dto.CheckItemRequest
 import com.gps.warehouse.data.remote.assets_dto.ConfirmAssetRequestDto
+import com.gps.warehouse.data.remote.assets_dto.Departments
 import com.gps.warehouse.data.remote.assets_dto.EmployeeShortResponse
 import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
+import com.gps.warehouse.data.remote.assets_dto.InventorizationSearchItemDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateRequest
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionObj
@@ -218,7 +221,8 @@ class AssetViewModel @Inject constructor(
     private val _employees = MutableStateFlow<PaginatedResponse<EmployeeShortResponse>?>(null)
     val employees = _employees.asStateFlow()
 
-    private val _employeeMe = MutableStateFlow<EmployeeShortResponse?>(null)
+//    private val _employeeMe = MutableStateFlow<EmployeeShortResponse?>(null)
+    private val _employeeMe = MutableStateFlow<AssetUserFullResponse?>(null)
     val employeeMe = _employeeMe.asStateFlow()
 
     // Состояние для хранения информации о передаче
@@ -262,6 +266,10 @@ class AssetViewModel @Inject constructor(
     // ПК пользователя (MyPcsScreen)
     private val _myPcsUiState = MutableStateFlow<AssetUiState>(AssetUiState.Idle)
     val myPcsUiState = _myPcsUiState.asStateFlow()
+
+    // Права на департаменты
+    private val _permissionDepartments = MutableStateFlow<List<Departments?>>(emptyList())
+    val permissionDepartments = _permissionDepartments.asStateFlow()
 
     // Элементы инвентаризации (InventorizationItemsScreen)
     private val _inventorizationItemsUiState = MutableStateFlow<AssetUiState>(AssetUiState.Idle)
@@ -571,64 +579,124 @@ class AssetViewModel @Inject constructor(
 
     /**
      * Ищет актив по отсканированному значению.
-     * Так как мы не знаем, серийник это или инвентарник,
-     * пробуем оба варианта последовательно.
+     * Порядок поиска (строгий):
+     *   1. Серийный номер (сначала полный, затем последние 18 символов)
+     *   2. Инвентарный номер
+     *   3. SAP-номер (material_id)
      *
-     * @return Pair(найденный актив или null, фактическое значение, по которому искали в последний раз)
+     * @return Triple(найденный актив или null, фактическое значение поиска, тип совпадения)
      */
     enum class ScanMatchType { SERIAL_NUMBER, INVENTORY_ID, MATERIAL_ID }
 
     suspend fun findAssetByScanValue(scannedValue: String): Triple<AssetResponseDto?, String, ScanMatchType?> {
         return try {
-            // === Поиск по СЕРИЙНОМУ номеру ===
-            val currentSerialNumber = scannedValue
-            val byFullSerial = assetApiService.getAssets(
-                token = "Bearer ${getToken()}",
-                serialNumber = currentSerialNumber,
-                page = 1, pageSize = 1
-            )
-            byFullSerial.items.firstOrNull()?.let {
-                return Triple(it, currentSerialNumber, ScanMatchType.SERIAL_NUMBER)
-            }
-            // === Поиск по сокращенному СЕРИЙНОМУ номеру ===
-            val bySerial = assetApiService.getAssets(
-                token = "Bearer ${getToken()}",
-                serialNumber = currentSerialNumber.takeLast(18),
-                page = 1, pageSize = 1
-            )
-            bySerial.items.firstOrNull()?.let {
-                return Triple(it, currentSerialNumber.takeLast(18), ScanMatchType.SERIAL_NUMBER)
+            val token = "Bearer ${getToken()}"
+
+            // Форматированные значения для поиска
+            val inventoryId = when {
+                scannedValue.length == 11 && !scannedValue.startsWith("0") -> "0$scannedValue"
+                else -> scannedValue
             }
 
-            // === Поиск по ИНВЕНТАРНОМУ номеру ===
-            var currentInventoryId = scannedValue
-            if (currentInventoryId.length == 11) currentInventoryId = "0$currentInventoryId"
-            val byInventory = assetApiService.getAssets(
-                token = "Bearer ${getToken()}",
-                inventoryId = currentInventoryId,
-                page = 1, pageSize = 1,
-            )
-            byInventory.items.firstOrNull()?.let {
-                return Triple(it, currentInventoryId, ScanMatchType.INVENTORY_ID)
+            val materialId = when {
+                scannedValue.length == 8 -> "0${scannedValue}0000"
+                scannedValue.length == 11 && !scannedValue.startsWith("0") -> "0${scannedValue}0000"
+                else -> scannedValue
             }
 
-            // === Поиск по MATERIAL_ID ===
-            var materialId = scannedValue
-            if (materialId.length == 11) materialId = "0${materialId}0000"
-            val byMaterialId = assetApiService.getAssets(
-                token = "Bearer ${getToken()}",
-                materialId = materialId,
-                page = 1, pageSize = 1
+            val shortSerial = if (scannedValue.length > 18) scannedValue.takeLast(18) else null
+
+            // === Список стратегий поиска (аналогично findInventorizationItemByAsset) ===
+            data class SearchStrategy(
+                val name: String,
+                val matchType: ScanMatchType,
+                val searchValue: String,
+                val search: suspend () -> AssetResponseDto?
             )
-            byMaterialId.items.firstOrNull()?.let {
-                return Triple(it, materialId, ScanMatchType.MATERIAL_ID)
+
+            val strategies = listOf(
+                // 1. Поиск по полному серийному номеру
+                SearchStrategy(
+                    name = "полный серийный номер",
+                    matchType = ScanMatchType.SERIAL_NUMBER,
+                    searchValue = scannedValue,
+                    search = {
+                        assetApiService.getAssets(
+                            token = token,
+                            serialNumber = scannedValue,
+                            page = 1,
+                            pageSize = 5
+                        ).items.firstOrNull()
+                    }
+                ),
+                // 2. Поиск по сокращённому серийному номеру (последние 18 символов)
+                SearchStrategy(
+                    name = "сокращённый серийный номер",
+                    matchType = ScanMatchType.SERIAL_NUMBER,
+                    searchValue = shortSerial ?: "",
+                    search = {
+                        shortSerial?.let { sn ->
+                            assetApiService.getAssets(
+                                token = token,
+                                serialNumber = sn,
+                                page = 1,
+                                pageSize = 5
+                            ).items.firstOrNull()
+                        }
+                    }
+                ),
+                // 3. Поиск по инвентарному номеру
+                SearchStrategy(
+                    name = "инвентарный номер",
+                    matchType = ScanMatchType.INVENTORY_ID,
+                    searchValue = inventoryId,
+                    search = {
+                        assetApiService.getAssets(
+                            token = token,
+                            inventoryId = inventoryId,
+                            page = 1,
+                            pageSize = 5
+                        ).items.firstOrNull()
+                    }
+                ),
+                // 4. Поиск по SAP-номеру (material_id)
+                SearchStrategy(
+                    name = "SAP-номер",
+                    matchType = ScanMatchType.MATERIAL_ID,
+                    searchValue = materialId,
+                    search = {
+                        assetApiService.getAssets(
+                            token = token,
+                            materialId = materialId,
+                            page = 1,
+                            pageSize = 5
+                        ).items.firstOrNull()
+                    }
+                )
+            )
+
+            // === Перебираем стратегии по очереди ===
+            for (strategy in strategies) {
+                // Пропускаем стратегии с пустым searchValue (например, shortSerial если строка <= 18)
+                if (strategy.searchValue.isBlank()) continue
+
+                Log.d(TAG, "findAssetByScanValue: поиск по ${strategy.name}: '${strategy.searchValue}'")
+
+                val result = strategy.search()
+                if (result != null) {
+                    Log.d(TAG, "findAssetByScanValue: найден по ${strategy.name}, assetId=${result.assetId}")
+                    return Triple(result, strategy.searchValue, strategy.matchType)
+                }
             }
 
-            Triple(null, materialId, null)
+            // === Ничего не найдено ===
+            Log.d(TAG, "findAssetByScanValue: актив не найден по значению '$scannedValue'")
+            Triple(null, scannedValue, null)
+
         } catch (e: CancellationException) {
-            throw e   // отмена — не ошибка, пробрасываем
+            throw e
         } catch (e: Exception) {
-            Log.e("AssetViewModel", "Ошибка поиска актива: ${e.message}")
+            Log.e(TAG, "findAssetByScanValue: ошибка поиска актива: ${e.message}", e)
             Triple(null, scannedValue, null)
         }
     }
@@ -684,43 +752,80 @@ class AssetViewModel @Inject constructor(
         }
     }
 
-    // ================== Инвентаризация ==================
-    fun loadInventorizationSessions(page: Int = 1, append: Boolean = false) {
+    // ================== Запрос на права доступа департаментов ==================
+    fun loadPermissionsDepartments() {
         viewModelScope.launch {
-            val cachedSessions = localStorage.getCachedInventorySessions()
+            try {
+                _permissionDepartments.value = assetApiService.getPermissionsDepartments(
+                    token = "Bearer ${getToken()}"
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Ошибка загрузки сессий инвентаризации: ${e.message}", e)
+            }
+        }
+    }
+
+    // ================== Инвентаризация ==================
+    fun loadInventorizationSessions(
+        page: Int = 1,
+        append: Boolean = false,
+        serialNumber: String? = null,
+        inventoryId: String? = null,
+        materialId: String? = null
+    ) {
+        viewModelScope.launch {
+            val hasFilters = !serialNumber.isNullOrBlank() ||
+                    !inventoryId.isNullOrBlank() ||
+                    !materialId.isNullOrBlank()
 
             if (append) {
                 _isAppendingSessions.value = true
-            } else {
+            } else if (!hasFilters) {
+                // Показываем загрузку только если нет фильтров
                 _inventorizationUiState.value = InventorizationUiState.Loading
             }
 
+            // Читаем из кэша только если это первая страница и нет фильтров
+            val cachedSessions = if (!hasFilters && page == 1 && !append) {
+                localStorage.getCachedInventorySessions()
+            } else {
+                emptyList()
+            }
+
             try {
+                if (cachedSessions.isNotEmpty()) {
+                    _inventorizationSessions.value = cachedSessions
+                    _inventorizationUiState.value = InventorizationUiState.SessionsLoaded(cachedSessions)
+                }
+
                 val response = assetApiService.getInventorizationSessions(
                     token = "Bearer ${getToken()}",
                     page = page,
+                    serialNumber = serialNumber,
+                    inventoryId = inventoryId,
+                    materialId = materialId
                 )
+
                 val uniqueFresh = response.items.distinctBy { it.sessionId }
                 val currentSessions = _inventorizationSessions.value ?: emptyList()
 
-                // Если append=true, добавляем новые элементы в конец, иначе заменяем список
-//                val updatedSessions = if (append) currentSessions + response.items else response.items
                 val updatedSessions = if (append) currentSessions + uniqueFresh else uniqueFresh
 
                 _inventorizationSessions.value = updatedSessions
                 _sessionsCurrentPage.value = page
                 _sessionsHasNext.value = response.hasNext
 
-                // Обновляем UI-состояние только при первой загрузке
-                if (!append) {
+                // Сохраняем в кэш ТОЛЬКО если нет фильтров и это первая страница
+                if (!hasFilters && page == 1) {
                     localStorage.saveInventorySessionsCache(updatedSessions)
+                    _inventorizationUiState.value = InventorizationUiState.SessionsLoaded(updatedSessions)
+                } else if (hasFilters) {
+                    // При фильтрации сразу показываем результат
                     _inventorizationUiState.value = InventorizationUiState.SessionsLoaded(updatedSessions)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Ошибка загрузки сессий инвентаризации: ${e.message}", e)
-                if (!append || cachedSessions.isEmpty()) {
-                    _inventorizationUiState.value = InventorizationUiState.Error(getErrorMessage(e) ?: "Ошибка загрузки сессий")
-                }
+                _inventorizationUiState.value = InventorizationUiState.Error(getErrorMessage(e) ?: "Ошибка загрузки сессий")
             } finally {
                 _isAppendingSessions.value = false
             }
@@ -798,7 +903,7 @@ class AssetViewModel @Inject constructor(
         inventoryId: String? = null,
         isChecked: String? = null,
         append: Boolean = false,
-        showCacheOnStart: Boolean = true,   // показывать кэш только при первом открытии без фильтров
+        showCacheOnStart: Boolean = true, // показывать кэш только при первом открытии без фильтров
     ) {
         viewModelScope.launch {
             val hasFilters = !name.isNullOrBlank() ||
@@ -879,40 +984,6 @@ class AssetViewModel @Inject constructor(
             }
         }
     }
-
-//    fun startInventorizationSession(
-//        assetTypeIds: List<Int>? = null,
-//        departmentCodes: List<String>? = null,
-//        materialClasses: List<String>? = null,
-//        startDate: String? = null,
-//        endDate: String? = null,
-//        onSuccess: (message: String) -> Unit = {},
-//        onError: (String) -> Unit = {}
-//    ) {
-//        viewModelScope.launch {
-//            try {
-//                val response = assetApiService.startInventorizationSession(
-//                    "Bearer ${getToken()}",
-//                    InventorizationSessionCreateRequest(
-//                        obj = InventorizationSessionObj(
-//                            assetTypeIds = assetTypeIds?.takeIf { it.isNotEmpty() },
-//                            departmentCodes = departmentCodes?.takeIf { it.isNotEmpty() },
-//                            materialClasses = materialClasses?.takeIf { it.isNotEmpty() },
-//                            startDate = startDate,
-//                            endDate = endDate
-//                        )
-//                    )
-//                )
-//                onSuccess(response.message)
-//                loadInventorizationSessions()
-//            } catch (e: Exception) {
-//                val msg = getErrorMessage(e) ?: "Ошибка создания"
-//                Log.e(TAG, "startInventorizationSession: $msg", e)
-//                onError(msg)
-//                _inventorizationUiState.value = InventorizationUiState.Error(msg)
-//            }
-//        }
-//    }
 
 
     /**

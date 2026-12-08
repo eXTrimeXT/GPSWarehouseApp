@@ -150,6 +150,9 @@ class MainViewModel @Inject constructor(
     private val _userIsAssetsAdmin = MutableStateFlow(true)
     val userIsAssetsAdmin: StateFlow<Boolean> = _userIsAssetsAdmin.asStateFlow()
 
+    private val _userProfile = MutableStateFlow<UserProfileResponse?>(null)
+    val userProfile = _userProfile.asStateFlow()
+
     // Флаг для инвентаризации
     var isInventoryActive: Boolean = true
 
@@ -411,11 +414,13 @@ class MainViewModel @Inject constructor(
                 val gpsProfile = apiService.getUserProfile(GetUserProfileRequest(getTokenOrThrow()))
 
                 val storages = gpsProfile.warehousePermissions
-                val isAssetsAdmin = gpsProfile.assetsIsAdmin ?: false
-                val permissions = gpsProfile.permissions ?: emptyList()
+//                val isAssetsAdmin = gpsProfile.assets?.assetsIsAdmin ?: false
+                val isAssetsAdmin = gpsProfile.assets?.role == "ADMIN"
+                val permissions = gpsProfile.assets?.types ?: emptyList()
                 val permissionDepartments = gpsProfile.permissionDepartments ?: emptyList()
                 val bmList = gpsProfile.bmList ?: emptyList()
 
+                _userProfile.value = gpsProfile
                 if (storages != null) _availableWarehouses.value = storages
                 _userIsAssetsAdmin.value = isAssetsAdmin
                 _gpsPermissions.value = permissions

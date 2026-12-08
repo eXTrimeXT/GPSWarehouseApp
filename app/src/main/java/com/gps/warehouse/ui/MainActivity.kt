@@ -405,9 +405,12 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 composable("profile") {
+                                    val assetViewModel: AssetViewModel = hiltViewModel()
+
                                     ProfileScreen(
                                         navController = navController,
-                                        viewModel = mainViewModel
+                                        viewModel = mainViewModel,
+                                        assetViewModel = assetViewModel
                                     )
                                 }
                                 composable("settings") {
@@ -624,6 +627,37 @@ class MainActivity : ComponentActivity() {
                                     InventorizationItemsScreen(
                                         sessionId = sessionId,
                                         isCompleted = isCompleted,
+                                        navController = navController,
+                                        assetViewModel = assetViewModel,
+                                        mainViewModel = mainViewModel
+                                    )
+                                }
+
+                                composable(
+                                    route = "inventorization_items/{sessionId}/{isCompleted}?highlightId={highlightId}",
+                                    arguments = listOf(
+                                        navArgument("sessionId") { type = NavType.IntType },
+                                        navArgument("isCompleted") { type = NavType.BoolType },
+                                        navArgument("highlightId") {
+                                            // 1. ИСПРАВЛЕНИЕ: Используем StringType, так как IntType не поддерживает nullable = true
+                                            type = NavType.StringType
+                                            nullable = true
+                                            defaultValue = null
+                                        }
+                                    )
+                                ) { backStackEntry ->
+                                    val assetViewModel: AssetViewModel = hiltViewModel()
+                                    val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
+                                    val isCompleted = backStackEntry.arguments?.getBoolean("isCompleted") ?: false
+
+                                    // 2. ИСПРАВЛЕНИЕ: Получаем как String и конвертируем в Int?
+                                    val highlightIdStr = backStackEntry.arguments?.getString("highlightId")
+                                    val highlightId = highlightIdStr?.toIntOrNull()
+
+                                    InventorizationItemsScreen(
+                                        sessionId = sessionId,
+                                        isCompleted = isCompleted,
+                                        highlightInventorizationId = highlightId, // <-- Передаем Int?
                                         navController = navController,
                                         assetViewModel = assetViewModel,
                                         mainViewModel = mainViewModel

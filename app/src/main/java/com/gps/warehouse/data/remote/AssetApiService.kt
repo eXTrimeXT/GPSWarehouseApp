@@ -13,11 +13,14 @@ import com.gps.warehouse.data.remote.assets_dto.AssetTransferRespondResponseDto
 import com.gps.warehouse.data.remote.assets_dto.AssetTransferResponseDto
 import com.gps.warehouse.data.remote.assets_dto.AssetTypeDto
 import com.gps.warehouse.data.remote.assets_dto.AssetUpdate
+import com.gps.warehouse.data.remote.assets_dto.AssetUserFullResponse
 import com.gps.warehouse.data.remote.assets_dto.CheckItemRequest
 import com.gps.warehouse.data.remote.assets_dto.ConfirmAssetRequestDto
+import com.gps.warehouse.data.remote.assets_dto.Departments
 import com.gps.warehouse.data.remote.assets_dto.DeviceResponse
 import com.gps.warehouse.data.remote.assets_dto.EmployeeShortResponse
 import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
+import com.gps.warehouse.data.remote.assets_dto.InventorizationSearchItemDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateRequest
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateResponse
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionDto
@@ -125,12 +128,21 @@ interface AssetApiService {
         @Query("limit") limit: Int = 100
     ): List<DeviceResponse>
 
+    // ====================== Права доступа департаментов ======================
+    @GET("permissions/departments/")
+    suspend fun getPermissionsDepartments(
+        @Header("Authorization") token: String
+    ): List<Departments>
+
     // ====================== Инвентаризация ======================
     @GET("inventorization/sessions/")
     suspend fun getInventorizationSessions(
         @Header("Authorization") token: String,
         @Query("page") page: Int = 0,
-        @Query("page_size") pageSize: Int = 100
+        @Query("page_size") pageSize: Int = 100,
+        @Query("serial_number") serialNumber: String? = null,
+        @Query("inventory_id") inventoryId: String? = null,
+        @Query("material_id") materialId: String? = null,
     ): PaginatedResponse<InventorizationSessionDto>
 
     @GET("inventorization/sessions/{session_id}/items/")
@@ -241,7 +253,8 @@ interface AssetApiService {
 
     // Запросить свой табельный номер
     @GET("zup/employees/me")
-    suspend fun getEmployeeMe(@Header("Authorization") token: String): EmployeeShortResponse
+//    suspend fun getEmployeeMe(@Header("Authorization") token: String): EmployeeShortResponse
+    suspend fun getEmployeeMe(@Header("Authorization") token: String): AssetUserFullResponse
 
     // ==================== Передача актива ====================
     @POST("assets/transfers/request")
