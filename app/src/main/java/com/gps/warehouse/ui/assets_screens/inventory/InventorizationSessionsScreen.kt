@@ -1283,9 +1283,16 @@ fun filterDepartmentTree(
                 (node.node.departmentCode?.contains(query, ignoreCase = true) == true) ||
                 (node.node.nameGroup?.contains(query, ignoreCase = true) == true)
 
+        // Если сам узел совпал — оставляем ВСЕХ его детей (не фильтруем),
+        // чтобы пользователь видел полную структуру совпавшего департамента.
+        if (currentMatches) {
+            return node   // ← дети остаются как есть
+        }
+
+        // Иначе — фильтруем детей, и если кто-то из них совпал — оставляем узел
         val filteredChildren = node.children.mapNotNull { filterNode(it) }
 
-        return if (currentMatches || filteredChildren.isNotEmpty()) {
+        return if (filteredChildren.isNotEmpty()) {
             node.copy(children = filteredChildren)
         } else {
             null
@@ -2216,7 +2223,7 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                     )
                 ),
                 uiState = AssetViewModel.InventorizationUiState.SessionsLoaded(mockSessions),
-                showCreateDialog = false,
+                showCreateDialog = true,
                 selectedAssetTypeIds = emptySet(),
                 selectedDepartmentCodes = emptySet(),
                 selectedMaterialClasses = emptySet(),
