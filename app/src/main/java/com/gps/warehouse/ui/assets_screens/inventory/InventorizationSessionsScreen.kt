@@ -976,18 +976,34 @@ data class DepartmentTreeNode(
  * Используем epartmentCode как fallback-ключ, если nameGroup пустой. DepartmentCode тоже уникален.
  */
 fun buildDepartmentTree(departments: List<Departments?>): List<DepartmentTreeNode> {
-    // Ключ узла: nameGroup, если он есть, иначе departmentCode
+    // Ключ узла: nameGroup → departmentCode → department
     fun keyOf(d: Departments): String? =
-        d.nameGroup?.takeIf { it.isNotBlank() } ?: d.departmentCode?.takeIf { it.isNotBlank() }
+        d.nameGroup?.takeIf { it.isNotBlank() }
+            ?: d.departmentCode?.takeIf { it.isNotBlank() }
+            ?: d.department?.takeIf { it.isNotBlank() }
 
     val validDepartments = departments.filter { it != null && keyOf(it) != null }
 
-    // Карта узлов по ключу
     val nodeMap = validDepartments.associateBy { keyOf(it!!)!! }
 
-    // Группируем детей по parentDepartment (это nameGroup родителя,
-    // но если у родителя nameGroup пустой — по departmentCode)
+    // Дополнительные карты для поиска родителя по department и departmentCode
+    val byDepartment = validDepartments.associateBy { it!!.department }
+    val byDepartmentCode = validDepartments.associateBy { it!!.departmentCode }
+
+    // Группируем детей по parentDepartment
     val childrenMap = validDepartments.groupBy { it?.parentDepartment }
+
+    // Найти узел по parentDepartment: сначала по nameGroup, потом по department, потом по departmentCode
+    fun findParentKey(parentRef: String?): String? {
+        if (parentRef.isNullOrBlank()) return null
+        // 1. По nameGroup
+        nodeMap[parentRef]?.let { return keyOf(it) }
+        // 2. По department (человеческое название)
+        byDepartment[parentRef]?.let { return keyOf(it) }
+        // 3. По departmentCode
+        byDepartmentCode[parentRef]?.let { return keyOf(it) }
+        return null
+    }
 
     fun buildNode(key: String, visited: MutableSet<String> = mutableSetOf()): DepartmentTreeNode? {
         if (visited.contains(key)) return null
@@ -995,12 +1011,17 @@ fun buildDepartmentTree(departments: List<Departments?>): List<DepartmentTreeNod
 
         val node = nodeMap[key] ?: return null
 
-        val children = childrenMap[key]
-            ?.mapNotNull { child ->
-                val childKey = keyOf(child!!) ?: return@mapNotNull null
-                buildNode(childKey, visited)
+        // Дети — это те, у кого parentDepartment ссылается на этот узел
+        // (по nameGroup, department или departmentCode)
+        val children = validDepartments
+            .filter { child ->
+                val childKey = keyOf(child!!) ?: return@filter false
+                if (childKey == key) return@filter false   // не сам себя
+                val parentRef = child.parentDepartment
+                if (parentRef.isNullOrBlank()) return@filter false
+                findParentKey(parentRef) == key
             }
-            ?: emptyList()
+            .mapNotNull { child -> buildNode(keyOf(child!!)!!, visited) }
 
         val allDescendantCodes = children.flatMap { child ->
             child.allDescendantCodes + listOfNotNull(child.node.departmentCode?.takeIf { it.isNotBlank() })
@@ -1009,10 +1030,10 @@ fun buildDepartmentTree(departments: List<Departments?>): List<DepartmentTreeNod
         return DepartmentTreeNode(node, children, allDescendantCodes)
     }
 
-    // Корни: parentDepartment = "H" / null / пустой
-    return validDepartments.filter {
-        val parent = it?.parentDepartment
-        parent.isNullOrBlank() || parent == "H"
+    // Корни: parentDepartment = "H" / null / пустой / не найден в дереве
+    return validDepartments.filter { dept ->
+        val parentRef = dept!!.parentDepartment
+        parentRef.isNullOrBlank() || parentRef == "H" || findParentKey(parentRef) == null
     }.mapNotNull { buildNode(keyOf(it!!)!!) }
 }
 
@@ -1078,7 +1099,7 @@ fun DepartmentTreeNodeItem(
             // Текст
             Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(
-                    text = "${node.node.nameGroup!!.ifBlank { node.node.departmentCode ?: "?" }} — ${node.node.department ?: "—"}",
+                    text = "${node.node.nameGroup?.ifBlank { node.node.departmentCode ?: "?" } ?: node.node.departmentCode ?: "?"} — ${node.node.department ?: "—"}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
@@ -1186,8 +1207,8 @@ fun CompactDepartmentTreeNodeItem(
             // Название и код
             Column(modifier = Modifier.weight(1f).padding(start = 2.dp)) {
                 Text(
-                    text = "${node.node.nameGroup!!.ifBlank { node.node.departmentCode ?: "?" }} · ${node.node.department ?: "—"}",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "${node.node.nameGroup?.ifBlank { node.node.departmentCode ?: "?" } ?: node.node.departmentCode ?: "?"} — ${node.node.department ?: "—"}",
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -2474,21 +2495,33 @@ private fun CreateInventorySessionDialogPreview(){
             ),
             Departments(
                 department = "Департамент информационных технологий",
-                departmentCode = "RU01050099",
+                departmentCode = "RU01050098",
                 nameGroup = "ISS",
                 parentDepartment = "RDC"
             ),
             Departments(
                 department = "Департамент информационных технологий",
-                departmentCode = "RU01050099",
+                departmentCode = "RU01050097",
                 nameGroup = "ISSS",
                 parentDepartment = "ISS"
             ),
             Departments(
                 department = "Департамент информационных технологий",
-                departmentCode = "RU01050099",
+                departmentCode = "RU01050096",
                 nameGroup = "SDG",
                 parentDepartment = "RDC"
+            ),
+            Departments(
+                department = "RSB",
+                departmentCode = "RU01050012",
+                nameGroup = null,
+                parentDepartment = null
+            ),
+            Departments(
+                department = "TEST",
+                departmentCode = "RU01050013",
+                nameGroup = "",
+                parentDepartment = ""
             ),
         ),
         selectedDepartmentCodes = emptySet(),
