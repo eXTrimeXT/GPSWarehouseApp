@@ -1152,6 +1152,7 @@ fun CompactDepartmentTreeNodeItem(
     onToggleSubtree: (Set<String>, Boolean) -> Unit
 ) {
     var isExpanded by remember { mutableStateOf(false) }
+//    var isExpanded by remember { mutableStateOf(true) }
     val hasChildren = node.children.isNotEmpty()
 
     // ВСЕ коды поддерева: сам узел (если есть код) + все потомки
