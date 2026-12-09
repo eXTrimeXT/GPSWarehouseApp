@@ -2210,17 +2210,41 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                 assetClassesUiState = AssetViewModel.AssetClassesUiState.Idle,
                 permissionDepartments = listOf(
                     Departments(
-                        department = "RDC",
-                        nameGroup = "Активы RDC",
+                        department = "Департамент информационных технологий",
                         departmentCode = "RU01050099",
+                        nameGroup = "RDC",
                         parentDepartment = "H"
                     ),
                     Departments(
-                        department = "MSG",
-                        nameGroup = "Активы MSG",
-                        departmentCode = "RU01050020",
-                        parentDepartment = "H"
-                    )
+                        department = "Департамент информационных технологий",
+                        departmentCode = "RU01050098",
+                        nameGroup = "ISS",
+                        parentDepartment = "RDC"
+                    ),
+                    Departments(
+                        department = "Департамент информационных технологий",
+                        departmentCode = "RU01050097",
+                        nameGroup = "ISSS",
+                        parentDepartment = "ISS"
+                    ),
+                    Departments(
+                        department = "Департамент информационных технологий",
+                        departmentCode = "RU01050096",
+                        nameGroup = "SDG",
+                        parentDepartment = "RDC"
+                    ),
+                    Departments(
+                        department = "RSB",
+                        departmentCode = "RU01050012",
+                        nameGroup = null,
+                        parentDepartment = null
+                    ),
+                    Departments(
+                        department = "TEST",
+                        departmentCode = "RU01050013",
+                        nameGroup = "",
+                        parentDepartment = ""
+                    ),
                 ),
                 uiState = AssetViewModel.InventorizationUiState.SessionsLoaded(mockSessions),
                 showCreateDialog = true,
