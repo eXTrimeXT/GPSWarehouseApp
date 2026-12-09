@@ -103,66 +103,6 @@ fun AssetsByTypeScreen(
         }
     }
 
-//    fun processScannedData(scannedData: String) {
-//        if (scannedData.isEmpty()) return
-//        Log.d("AssetScan", "processScannedData: $scannedData")
-//
-//        val scannedValue = InventoryQrParser.parseAny(scannedData)
-//        if (scannedValue == null) {
-//            Toast.makeText(context, "Не удалось распознать код", android.widget.Toast.LENGTH_SHORT).show()
-//            return
-//        }
-//
-//        // Запускаем серверный поиск в корутине
-//        scope.launch {
-//            isSearching = true
-//            try {
-//                val (foundAsset, usedValue, matchType) = assetViewModel.findAssetByScanValue(scannedValue)
-//
-//                if (foundAsset != null) {
-//                    val assetTypeIdStr = foundAsset.assetTypeId?.toString() ?: "0"
-//                    val assetTypeNameStr = URLEncoder.encode(foundAsset.assetTypeName ?: "Без типа", "UTF-8")
-//
-//                    var route = "assets_list?assetTypeId=$assetTypeIdStr&assetTypeName=$assetTypeNameStr"
-//
-//                    when (matchType) {
-//                        AssetViewModel.ScanMatchType.SERIAL_NUMBER ->
-//                            route += "&serialNumber=${URLEncoder.encode(foundAsset.serialNumber ?: "", "UTF-8")}"
-//                        AssetViewModel.ScanMatchType.INVENTORY_ID ->
-//                            route += "&inventoryId=${URLEncoder.encode(foundAsset.inventoryId ?: "", "UTF-8")}"
-//                        AssetViewModel.ScanMatchType.MATERIAL_ID ->
-//                            route += "&materialId=${URLEncoder.encode(foundAsset.materialId ?: "", "UTF-8")}"
-//                        null -> Unit
-//                    }
-//
-//                    Log.d("AssetScan", "Navigating to route: $route")
-//                    navController.navigate(route) { launchSingleTop = true }
-//                } else {
-//                    if (scannedData.isBase64()) {
-//                        Toast.makeText(
-//                            context,
-//                            "Отсканированный QR-код зашифрован в формате Base64 !",
-//                            Toast.LENGTH_LONG
-//                        ).show()
-//                    } else {
-//                        Toast.makeText(
-//                            context,
-//                            "Актив '$scannedValue' не найден",
-//                            Toast.LENGTH_LONG
-//                        ).show()
-//                    }
-//                }
-//            } catch (e: Exception) {
-//                Log.e("AssetScan", "Ошибка поиска: ${e.message}", e)
-//                Toast.makeText(context, "Ошибка поиска: ${e.message}", Toast.LENGTH_SHORT).show()
-//            } finally {
-//                isSearching = false
-//            }
-//        }
-//
-//    }
-
-
     fun executeSearch(valueToSearch: String) {
         scope.launch {
             isSearching = true

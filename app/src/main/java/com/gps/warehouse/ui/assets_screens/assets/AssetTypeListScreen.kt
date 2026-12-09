@@ -68,66 +68,6 @@ fun AssetTypeListScreen(
         assetViewModel.loadAssetTypes()
     }
 
-//    fun processScannedData(scannedData: String) {
-//        if (scannedData.isEmpty()) return
-//        Log.d(TAG, "processScannedData: $scannedData")
-//
-//        val scannedValue = InventoryQrParser.parseAny(scannedData)
-//        if (scannedValue == null) {
-//            Toast.makeText(context, "Не удалось распознать код", Toast.LENGTH_SHORT).show()
-//            return
-//        }
-//
-//        // Запускаем серверный поиск в корутине
-//        scope.launch {
-//            isSearching = true
-//            try {
-//                val (foundAsset, usedValue, matchType) = assetViewModel.findAssetByScanValue(scannedValue)
-//
-//                if (foundAsset != null) {
-//                    val assetTypeIdStr = foundAsset.assetTypeId?.toString() ?: "0"
-//                    val assetTypeNameStr = URLEncoder.encode(foundAsset.assetTypeName ?: "Без типа", "UTF-8")
-//
-//                    // Формируем базовый маршрут
-//                    var route = "assets_list?assetTypeId=$assetTypeIdStr&assetTypeName=$assetTypeNameStr"
-//
-//                    // Добавляем ТОЛЬКО тот фильтр, по которому нашли актив
-//                    when (matchType) {
-//                        AssetViewModel.ScanMatchType.SERIAL_NUMBER ->
-//                            route += "&serialNumber=${URLEncoder.encode(foundAsset.serialNumber ?: "", "UTF-8")}"
-//                        AssetViewModel.ScanMatchType.INVENTORY_ID ->
-//                            route += "&inventoryId=${URLEncoder.encode(foundAsset.inventoryId ?: "", "UTF-8")}"
-//                        AssetViewModel.ScanMatchType.MATERIAL_ID ->
-//                            route += "&materialId=${URLEncoder.encode(foundAsset.materialId ?: "", "UTF-8")}"
-//                        null -> Unit // не должно случаться при foundAsset != null
-//                    }
-//
-//                    Log.d(TAG, "Navigating to route: $route")
-//                    navController.navigate(route) { launchSingleTop = true }
-//                } else {
-//                    if (scannedData.isBase64()) {
-//                        Toast.makeText(
-//                            context,
-//                            "Отсканированный QR-код зашифрован в формате Base64 !",
-//                            Toast.LENGTH_LONG
-//                        ).show()
-//                    } else {
-//                        Toast.makeText(
-//                            context,
-//                            "Актив '$scannedValue' не найден",
-//                            Toast.LENGTH_LONG
-//                        ).show()
-//                    }
-//                }
-//            } catch (e: Exception) {
-//                Log.e(TAG, "Ошибка поиска: ${e.message}")
-//                Toast.makeText(context, "Ошибка поиска: ${e.message}", Toast.LENGTH_SHORT).show()
-//            } finally {
-//                isSearching = false
-//            }
-//        }
-//    }
-
     // Функция извлечения вариантов из строки типа "Z000123 (1050457)"
     fun parseAmbiguousScan(raw: String): Pair<String, String>? {
         val regex = """^([a-zA-Z0-9]+)\s*\(([^)]+)\)$""".toRegex()
@@ -335,14 +275,7 @@ fun AssetTypeListScreenContent(
             }
             is AssetViewModel.AssetTypesUiState.Loaded,
             is AssetViewModel.AssetTypesUiState.Idle-> {
-                val availableTypes = assetTypes
-//                    type ->
-//                    gpsPermissions?.any { permission ->
-//                        permission.nameGroup.equals(type.enName, ignoreCase = true) && permission.read
-//                    } == true
-//                }.sortedBy { it.assetTypeId }
-
-                if (availableTypes.isEmpty()) {
+                if (assetTypes.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Default.Block, null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
@@ -357,7 +290,7 @@ fun AssetTypeListScreenContent(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(availableTypes) { type ->
+                        items(assetTypes) { type ->
                             AssetTypeCard(
                                 type = type,
                                 onClick = { onNavigate(
@@ -555,12 +488,6 @@ fun AssetTypeListScreenPreview_Loaded() {
                 onCameraScanClick = {},
                 isSearching = false,
                 assetTypes = mockAssetTypes,
-//                gpsPermissions = listOf(
-//                    PermissionDto(nameGroup = "without_type", read = true, write = true),
-//                    PermissionDto(nameGroup = "computer", read = true, write = true),
-//                    PermissionDto(nameGroup = "data_collection_equipment", read = true, write = false),
-//                    PermissionDto(nameGroup = "network_equipment", read = true, write = true)
-//                ),
                 onNavigate = {},
                 onBackClick = {},
                 onRetry = {}
@@ -591,9 +518,6 @@ fun AssetTypeListScreenPreview_Empty() {
                 onCameraScanClick = {},
                 isSearching = true,
                 assetTypes = mockAssetTypes,
-//                gpsPermissions = listOf(
-//                    PermissionDto(nameGroup = "computer", read = false, write = false)
-//                ),
                 onNavigate = {},
                 onBackClick = {},
                 onRetry = {}
@@ -614,12 +538,6 @@ fun AssetTypeListScreenPreview_Loading() {
                 onCameraScanClick = {},
                 isSearching = true,
                 assetTypes = listOf(),
-//                gpsPermissions = listOf(
-//                    PermissionDto(nameGroup = "without_type", read = true, write = true),
-//                    PermissionDto(nameGroup = "computer", read = true, write = true),
-//                    PermissionDto(nameGroup = "data_collection_equipment", read = true, write = false),
-//                    PermissionDto(nameGroup = "network_equipment", read = true, write = true)
-//                ),
                 onNavigate = {},
                 onBackClick = {},
                 onRetry = {}

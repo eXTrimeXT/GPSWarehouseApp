@@ -98,19 +98,3 @@ data class InventorizationSessionObj(
     @SerializedName("end_date") val endDate: String? = null,
     @SerializedName("subject_to_inventory") val subjectToInventory: Boolean = false,
 )
-
-data class InventorizationSearchItemDto(
-    @SerializedName("session_id") val sessionId: Int,
-    @SerializedName("session_status") val sessionStatus: String,
-    @SerializedName("session_status_ru") val sessionStatusRu: String,
-    @SerializedName("department_codes") val departmentCodes: String?,
-    @SerializedName("asset_type_name") val assetTypeName: String?,
-    @SerializedName("inventorization_id") val inventorizationId: Int,
-    @SerializedName("asset_name") val assetName: String,
-    @SerializedName("serial_number") val serialNumber: String?,
-    @SerializedName("inventory_id") val inventoryId: String?,
-    @SerializedName("material_id") val materialId: String?,
-    @SerializedName("is_checked") val isChecked: Boolean,
-    @SerializedName("quantity") val quantity: Int?,
-    @SerializedName("quantity_fact") val quantityFact: Int?
-)

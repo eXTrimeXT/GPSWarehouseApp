@@ -11,6 +11,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -133,7 +134,6 @@ fun InventorizationSessionsScreen(
     }
 
     // === ОБРАБОТКА ОТСКАНИРОВАННЫХ ДАННЫХ ===
-    // === ОБРАБОТКА ОТСКАНИРОВАННЫХ ДАННЫХ (Sessions Screen) ===
     fun processScannedData(scannedData: String) {
         if (scannedData.isBlank()) return
         val parsedValue = InventoryQrParser.parseAny(scannedData)?.trim() ?: scannedData.trim()
@@ -500,23 +500,6 @@ fun InventorizationSessionsContent(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
-                        // Кнопка статуса создания задач
-//                        IconButton(onClick = { onShowProgressDialog() }) {
-//                            val icon = when (taskStatus?.status) {
-//                                "completed" -> Icons.Default.CheckCircle
-//                                "failed" -> Icons.Default.Error
-//                                else -> Icons.Default.Sync
-//                            }
-//                            val tint = when (taskStatus?.status) {
-//                                "completed" -> Color(0xFF009600)
-//                                "failed" -> Color.Red
-//                                else -> MaterialTheme.colorScheme.primary
-//                            }
-//                            Icon(icon, contentDescription = "Статус создания", tint = tint)
-//                            if (taskStatus?.status == "processing" || taskStatus?.status == "pending") {
-//                                Badge(modifier = Modifier.size(8.dp))
-//                            }
-//                        }
                         // Кнопка статуса создания задач
                         IconButton(onClick = {
                             // 1. Сначала запрашиваем актуальный статус с сервера
@@ -997,6 +980,204 @@ private fun EmptySessionsState(modifier: Modifier = Modifier) {
     }
 }
 
+// ==================== ИЕРАРХИЯ ДЕПАРТАМЕНТОВ (исправленная) ====================
+data class DepartmentTreeNode(
+    val node: Departments,
+    val children: List<DepartmentTreeNode> = emptyList(),
+    val allDescendantCodes: Set<String> = emptySet()
+)
+
+/**
+ * Строит иерархическое дерево департаментов.
+ *
+ * ВАЖНО: parent_department в API содержит name_group родителя (а не department_code!).
+ * Поэтому ключом дерева является name_group.
+ */
+fun buildDepartmentTree(departments: List<Departments?>): List<DepartmentTreeNode> {
+    // Фильтруем записи без nameGroup (это ключ дерева)
+    val validDepartments = departments.filter { !it?.nameGroup.isNullOrBlank() }
+
+    // Карта для быстрого поиска по nameGroup (УНИКАЛЬНЫЙ ключ узла)
+    val nodeMap = validDepartments.associateBy { it!!.nameGroup!! }
+
+    // Группировка детей по parent_department (это nameGroup родителя)
+    val childrenMap = validDepartments.groupBy { it?.parentDepartment }
+
+    fun buildNode(nameGroup: String, visited: MutableSet<String> = mutableSetOf()): DepartmentTreeNode? {
+        // Защита от циклических ссылок
+        if (visited.contains(nameGroup)) return null
+        visited.add(nameGroup)
+
+        val node = nodeMap[nameGroup] ?: return null
+
+        // Рекурсивно строим детей: дети — это те, у кого parentDepartment == nameGroup
+        val children = childrenMap[nameGroup]
+            ?.mapNotNull { buildNode(it!!.nameGroup!!, visited) }
+            ?: emptyList()
+
+        // Собираем все departmentCode потомков (именно departmentCode, т.к. это то, что мы отправляем в API)
+        val allDescendantCodes = children.flatMap { child ->
+            child.allDescendantCodes + listOfNotNull(child.node.departmentCode?.takeIf { it.isNotBlank() })
+        }.toSet()
+
+        return DepartmentTreeNode(node, children, allDescendantCodes)
+    }
+
+    // Корневые элементы: у которых parent_department = "H" или пустой/null
+    return validDepartments.filter {
+        val parent = it?.parentDepartment
+        parent.isNullOrBlank() || parent == "H"
+    }.mapNotNull { buildNode(it!!.nameGroup!!) }
+}
+
+@Composable
+fun DepartmentTreeNodeItem(
+    node: DepartmentTreeNode,
+    selectedDepartmentCodes: Set<String>,
+    onToggleSubtree: (Set<String>, Boolean) -> Unit
+) {
+    var isExpanded by remember { mutableStateOf(false) }
+    val hasChildren = node.children.isNotEmpty()
+
+    // departmentCode текущего узла + все departmentCode потомков
+    val nodeCode = node.node.departmentCode ?: ""
+    val nodeAndDescendants = if (nodeCode.isNotBlank()) {
+        node.allDescendantCodes + nodeCode
+    } else {
+        node.allDescendantCodes
+    }
+
+    // Чекбокс отмечен, если выбраны ВСЕ элементы в этой ветке
+    val allSelected = nodeCode.isNotBlank() &&
+            nodeAndDescendants.isNotEmpty() &&
+            nodeAndDescendants.all { selectedDepartmentCodes.contains(it) }
+
+    // Чекбокс в состоянии "частично выбран" (для визуализации, если захотите добавить)
+    val someSelected = !allSelected && nodeAndDescendants.any { selectedDepartmentCodes.contains(it) }
+
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+        ) {
+            // 1. Стрелочка раскрытия
+            if (hasChildren) {
+                IconButton(onClick = { isExpanded = !isExpanded }, modifier = Modifier.size(24.dp)) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.width(24.dp))
+            }
+
+            // 2. Чекбокс
+            Checkbox(
+                checked = allSelected,
+                onCheckedChange = { isChecked ->
+                    if (nodeAndDescendants.isNotEmpty()) {
+                        onToggleSubtree(nodeAndDescendants, isChecked)
+                    }
+                },
+                modifier = Modifier.size(24.dp)
+            )
+
+            // 3. Текст департамента
+            Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                Text(
+                    text = "${node.node.nameGroup} — ${node.node.department ?: "Неизвестный департамент"}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "Код: ${node.node.departmentCode ?: "—"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // 4. Кнопка массового выбора (только если есть дети)
+            if (hasChildren) {
+                TextButton(
+                    onClick = {
+                        if (nodeAndDescendants.isNotEmpty()) {
+                            onToggleSubtree(nodeAndDescendants, !allSelected)
+                        }
+                    },
+                    modifier = Modifier.padding(end = 8.dp)
+                ) {
+                    Text(
+                        text = if (allSelected) "Снять все" else "Выбрать все",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // 5. Рекурсивный рендер детей с отступом
+        if (isExpanded && hasChildren) {
+            Column(modifier = Modifier.padding(start = 24.dp)) {
+                node.children.forEach { child ->
+                    DepartmentTreeNodeItem(
+                        node = child,
+                        selectedDepartmentCodes = selectedDepartmentCodes,
+                        onToggleSubtree = onToggleSubtree
+                    )
+                }
+            }
+        }
+    }
+}
+
+// Вспомогательная функция для рекурсивного поиска по дереву
+fun matchesSearch(node: DepartmentTreeNode, query: String): Boolean {
+    val q = query.trim()
+    if (q.isBlank()) return true
+
+    val matchesCurrent = (node.node.department?.contains(q, ignoreCase = true) == true) ||
+            (node.node.departmentCode?.contains(q, ignoreCase = true) == true) ||
+            (node.node.nameGroup?.contains(q, ignoreCase = true) == true)
+
+    if (matchesCurrent) return true
+
+    // Рекурсивно проверяем детей
+    return node.children.any { matchesSearch(it, query) }
+}
+
+/**
+ * Фильтрует дерево департаментов по поисковому запросу.
+ * Возвращает список корневых узлов с сохранённой иерархией —
+ * показываются только совпадающие узлы и их предки.
+ */
+fun filterDepartmentTree(
+    nodes: List<DepartmentTreeNode>,
+    query: String
+): List<DepartmentTreeNode> {
+    if (query.isBlank()) return nodes
+
+    fun filterNode(node: DepartmentTreeNode): DepartmentTreeNode? {
+        val currentMatches = (node.node.department?.contains(query, ignoreCase = true) == true) ||
+                (node.node.departmentCode?.contains(query, ignoreCase = true) == true) ||
+                (node.node.nameGroup?.contains(query, ignoreCase = true) == true)
+
+        val filteredChildren = node.children.mapNotNull { filterNode(it) }
+
+        return if (currentMatches || filteredChildren.isNotEmpty()) {
+            node.copy(children = filteredChildren)
+        } else {
+            null
+        }
+    }
+
+    return nodes.mapNotNull { filterNode(it) }
+}
+
 // ==================== ДИАЛОГ СОЗДАНИЯ ====================
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1143,50 +1324,141 @@ fun CreateInventorySessionDialog(
                 when (selectedTabIndex) {
                     0 -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // Поле поиска
-                            OutlinedTextField(
-                                value = departmentSearchQuery,
-                                onValueChange = { departmentSearchQuery = it },
-                                placeholder = { Text("Поиск...") },
-                                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(20.dp)) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                shape = RoundedCornerShape(8.dp)
-                            )
+                            if (permissionDepartments.isEmpty()) {
+                                Text(
+                                    "Нет доступных департаментов",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            } else {
+                                // Строим дерево ОДИН раз при изменении списка
+                                val tree = remember(permissionDepartments) {
+                                    buildDepartmentTree(permissionDepartments)
+                                }
 
-                            if (filteredDepartments.isEmpty() && departmentSearchQuery.isNotBlank()) {
-                                Text("Ничего не найдено", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else if (filteredDepartments.isNotEmpty()) {
-                                val allDeptCodes = filteredDepartments.mapNotNull { it?.departmentCode }.toSet()
+                                // Фильтруем дерево по поисковому запросу
+                                val filteredTree = remember(tree, departmentSearchQuery) {
+                                    filterDepartmentTree(tree, departmentSearchQuery)
+                                }
 
-                                SelectionButtonsRow(
-                                    total = allDeptCodes.size,
-                                    selected = selectedDepartmentCodes.intersect(allDeptCodes).size,
-                                    enabled = !isCreating,
-                                    onSelectAll = { onSelectedDepartmentCodesChange(selectedDepartmentCodes + allDeptCodes) },
-                                    onClearAll = { onSelectedDepartmentCodesChange(selectedDepartmentCodes - allDeptCodes) }
+                                // Поле поиска
+                                OutlinedTextField(
+                                    value = departmentSearchQuery,
+                                    onValueChange = { departmentSearchQuery = it },
+                                    placeholder = { Text("Поиск...") },
+                                    leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(20.dp)) },
+                                    trailingIcon = {
+                                        if (departmentSearchQuery.isNotEmpty()) {
+                                            IconButton(onClick = { departmentSearchQuery = "" }) {
+                                                Icon(Icons.Default.Clear, "Очистить", modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(8.dp)
                                 )
 
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                // Кнопки "Выбрать всё / Снять всё" для всех видимых департаментов
+                                val allVisibleCodes = filteredTree.flatMap { it.allDescendantCodes + listOfNotNull(it.node.departmentCode) }.toSet()
+                                if (allVisibleCodes.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(
+                                                onClick = { onSelectedDepartmentCodesChange(selectedDepartmentCodes + allVisibleCodes) },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                                modifier = Modifier.height(32.dp)
+                                            ) {
+                                                Icon(Icons.Default.SelectAll, null, Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Выбрать все", style = MaterialTheme.typography.labelMedium)
+                                            }
+                                            TextButton(
+                                                onClick = { onSelectedDepartmentCodesChange(selectedDepartmentCodes - allVisibleCodes) },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                                modifier = Modifier.height(32.dp)
+                                            ) {
+                                                Icon(Icons.Default.ClearAll, null, Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Снять все", style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
+                                        Text(
+                                            text = "${selectedDepartmentCodes.intersect(allVisibleCodes).size} из ${allVisibleCodes.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                // Само дерево
+                                if (filteredTree.isEmpty() && departmentSearchQuery.isNotBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 100.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            "Ничего не найдено по запросу «$departmentSearchQuery»",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 350.dp)
+                                            .background(
+                                                MaterialTheme.colorScheme.surfaceContainerLow,
+                                                shape = RoundedCornerShape(8.dp)
+                                            )
+                                            .padding(vertical = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                                    ) {
+                                        filteredTree.forEach { node ->
+                                            item {
+                                                DepartmentTreeNodeItem(
+                                                    node = node,
+                                                    selectedDepartmentCodes = selectedDepartmentCodes,
+                                                    onToggleSubtree = { codes, select ->
+                                                        if (select) {
+                                                            onSelectedDepartmentCodesChange(selectedDepartmentCodes + codes)
+                                                        } else {
+                                                            onSelectedDepartmentCodesChange(selectedDepartmentCodes - codes)
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Общий счётчик выбранных
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    filteredDepartments.forEach { dept ->
-                                        val code = dept?.departmentCode ?: return@forEach
-                                        val isSelected = selectedDepartmentCodes.contains(code)
-                                        FilterChip(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            selected = isSelected,
-                                            enabled = !isCreating,
-                                            onClick = {
-                                                val newSet = if (isSelected) selectedDepartmentCodes - code else selectedDepartmentCodes + code
-                                                onSelectedDepartmentCodesChange(newSet)
-                                            },
-                                            label = { Text("$code - ${dept.nameGroup} - ${dept.department}") },
-                                            leadingIcon = if (isSelected) {
-                                                { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
-                                            } else null
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        // Счетчик выбранных
+                                        Text(
+                                            text = "Выбрано департаментов: ${selectedDepartmentCodes.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 4.dp, start = 8.dp)
                                         )
                                     }
                                 }
@@ -1511,127 +1783,6 @@ fun CreateInventorySessionDialog(
 }
 
 // ==================== ДИАЛОГ ПРОГРЕССА ====================
-//@Composable
-//fun InventorizationProgressDialog(
-//    taskStatus: InventorizationTaskStatusDto,
-//    onDismiss: () -> Unit,
-//    onRefresh: () -> Unit
-//) {
-//    val isCompleted = taskStatus.status == "completed"
-//    val isFailed = taskStatus.status == "failed"
-//    val isProcessing = taskStatus.status == "processing" || taskStatus.status == "pending"
-//
-//    val animatedProgress by animateFloatAsState(
-//        targetValue = taskStatus.progressPercent / 100f,
-//        animationSpec = tween(durationMillis = 500, easing = LinearEasing),
-//        label = "progress"
-//    )
-//
-//    AlertDialog(
-//        onDismissRequest = { if (isCompleted || isFailed) onDismiss() },
-//        title = {
-//            Row(
-//                modifier = Modifier.fillMaxWidth(),
-//                verticalAlignment = Alignment.CenterVertically,
-//                horizontalArrangement = Arrangement.Center
-//            ) {
-//                Icon(
-//                    imageVector = when {
-//                        isCompleted -> Icons.Default.CheckCircle
-//                        isFailed -> Icons.Default.Error
-//                        else -> Icons.Default.Sync
-//                    },
-//                    contentDescription = null,
-//                    tint = when {
-//                        isCompleted -> Color(0xFF009600)
-//                        isFailed -> Color.Red
-//                        else -> MaterialTheme.colorScheme.primary
-//                    },
-//                    modifier = Modifier.size(36.dp)
-//                )
-//                Spacer(Modifier.width(8.dp))
-//                Text(
-//                    text = when {
-//                        isCompleted -> "Сессии созданы"
-//                        isFailed -> "Ошибка создания"
-//                        else -> "Создание сессий..."
-//                    },
-//                    fontWeight = FontWeight.Bold
-//                )
-//            }
-//        },
-//        text = {
-//            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-//                Text(
-//                    text = taskStatus.errorMessage ?: "Обработка данных на сервере",
-//                    color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-//                )
-//                if (!isFailed) {
-//                    Column {
-//                        LinearProgressIndicator(
-//                            progress = { animatedProgress },
-//                            modifier = Modifier
-//                                .fillMaxWidth()
-//                                .height(8.dp),
-//                            color = if (isCompleted) Color(0xFF009600) else MaterialTheme.colorScheme.primary
-//                        )
-//                        Spacer(Modifier.height(4.dp))
-//                        Row(
-//                            modifier = Modifier.fillMaxWidth(),
-//                            horizontalArrangement = Arrangement.SpaceBetween
-//                        ) {
-//                            Text(
-//                                text = "${taskStatus.progressPercent}%",
-//                                style = MaterialTheme.typography.labelMedium,
-//                                fontWeight = FontWeight.Bold
-//                            )
-//                            Text(
-//                                text = "Создано: ${taskStatus.createdSessionsCount} / ${taskStatus.totalSessionsToCreate}",
-//                                style = MaterialTheme.typography.labelMedium,
-//                                color = MaterialTheme.colorScheme.onSurfaceVariant
-//                            )
-//                        }
-//                    }
-//                }
-//                if (taskStatus.emptySessionsCount > 0 && isCompleted) {
-//                    Surface(
-//                        modifier = Modifier.fillMaxWidth(),
-//                        color = MaterialTheme.colorScheme.surfaceVariant,
-//                        shape = MaterialTheme.shapes.small
-//                    ) {
-//                        Text(
-//                            text = "Пустых сессий (без активов): ${taskStatus.emptySessionsCount}",
-//                            modifier = Modifier.padding(8.dp),
-//                            style = MaterialTheme.typography.bodySmall,
-//                            color = MaterialTheme.colorScheme.onSurfaceVariant
-//                        )
-//                    }
-//                }
-//                if (isProcessing) {
-//                    TextButton(
-//                        onClick = onRefresh,
-//                        modifier = Modifier.align(Alignment.End)
-//                    ) {
-//                        Icon(Icons.Default.Refresh, null, Modifier.size(16.dp))
-//                        Spacer(Modifier.width(4.dp))
-//                        Text("Обновить статус")
-//                    }
-//                }
-//            }
-//        },
-//        confirmButton = {
-//            Button(
-//                onClick = onDismiss,
-//                colors = ButtonDefaults.buttonColors(
-//                    containerColor = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-//                )
-//            ) {
-//                Text(if (isFailed || isProcessing) "Свернуть" else "Закрыть")
-//            }
-//        }
-//    )
-//}
-
 @Composable
 fun InventorizationProgressDialog(
     taskStatus: InventorizationTaskStatusDto,
@@ -1825,19 +1976,6 @@ fun InventorizationProgressDialog(
                                         }
                                     }
                                 }
-//                                if (taskStatus.createdSessionIds.size > 10) {
-//                                    Surface(
-//                                        shape = RoundedCornerShape(16.dp),
-//                                        color = MaterialTheme.colorScheme.surfaceVariant,
-//                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-//                                    ) {
-//                                        Text(
-//                                            text = "+${taskStatus.createdSessionIds.size - 10}",
-//                                            style = MaterialTheme.typography.labelMedium,
-//                                            modifier = Modifier.padding(horizontal = 4.dp)
-//                                        )
-//                                    }
-//                                }
                             }
                         }
                     }
@@ -2316,7 +2454,25 @@ private fun CreateInventorySessionDialogPreview(){
                 departmentCode = "RU01050099",
                 nameGroup = "RDC",
                 parentDepartment = "H"
-            )
+            ),
+            Departments(
+                department = "Департамент информационных технологий",
+                departmentCode = "RU01050099",
+                nameGroup = "ISS",
+                parentDepartment = "RDC"
+            ),
+            Departments(
+                department = "Департамент информационных технологий",
+                departmentCode = "RU01050099",
+                nameGroup = "ISSS",
+                parentDepartment = "ISS"
+            ),
+            Departments(
+                department = "Департамент информационных технологий",
+                departmentCode = "RU01050099",
+                nameGroup = "SDG",
+                parentDepartment = "RDC"
+            ),
         ),
         selectedDepartmentCodes = emptySet(),
         selectedMaterialClasses = emptySet(),

@@ -27,14 +27,12 @@ import com.gps.warehouse.data.remote.assets_dto.ConfirmAssetRequestDto
 import com.gps.warehouse.data.remote.assets_dto.Departments
 import com.gps.warehouse.data.remote.assets_dto.EmployeeShortResponse
 import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
-import com.gps.warehouse.data.remote.assets_dto.InventorizationSearchItemDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateRequest
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionObj
 import com.gps.warehouse.data.remote.assets_dto.InventorizationTaskStatusDto
 import com.gps.warehouse.data.remote.assets_dto.MvzDepartments
 import com.gps.warehouse.data.remote.assets_dto.NotificationDto
-import com.gps.warehouse.data.remote.assets_dto.NotificationResponseDto
 import com.gps.warehouse.data.remote.assets_dto.PaginatedResponse
 import com.gps.warehouse.data.remote.assets_dto.ProcessConfirmationResponseDto
 import com.gps.warehouse.data.remote.assets_dto.SapAssetClassDto

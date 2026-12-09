@@ -20,7 +20,6 @@ import com.gps.warehouse.data.remote.assets_dto.Departments
 import com.gps.warehouse.data.remote.assets_dto.DeviceResponse
 import com.gps.warehouse.data.remote.assets_dto.EmployeeShortResponse
 import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
-import com.gps.warehouse.data.remote.assets_dto.InventorizationSearchItemDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateRequest
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateResponse
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionDto

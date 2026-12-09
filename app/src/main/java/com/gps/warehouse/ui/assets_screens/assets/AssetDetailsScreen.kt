@@ -1088,53 +1088,6 @@ fun UsersTab(
             }
         } else {
             // ОБЫЧНЫЙ КОНТЕНТ
-
-//            // Кнопка "Передать актив" — только если мы владелец
-//            if (!isEditing && isCurrentUserOwner) {
-//                item {
-//                    Spacer(Modifier.height(8.dp))
-//                    Button(
-//                        onClick = onTransferClick,
-//                        modifier = Modifier
-//                            .fillMaxWidth()
-//                            .height(56.dp),
-//                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-//                    ) {
-//                        Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(20.dp))
-//                        Spacer(Modifier.width(8.dp))
-//                        Text(
-//                            "Передать актив",
-//                            style = MaterialTheme.typography.bodyLarge,
-//                            fontWeight = FontWeight.SemiBold
-//                        )
-//                    }
-//                    Spacer(Modifier.height(16.dp))
-//                }
-//            }
-//
-//            // Кнопка "Подтвердить наличие актива"
-//            if (!isEditing && lastConfirmation != null && lastConfirmation.status == "pending") {
-//                item {
-//                    Spacer(Modifier.height(8.dp))
-//                    Button(
-//                        onClick = onConformationClick,
-//                        modifier = Modifier
-//                            .fillMaxWidth()
-//                            .height(56.dp),
-//                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-//                    ) {
-//                        Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(20.dp))
-//                        Spacer(Modifier.width(8.dp))
-//                        Text(
-//                            "Подтвердить наличие актива",
-//                            style = MaterialTheme.typography.bodyLarge,
-//                            fontWeight = FontWeight.SemiBold
-//                        )
-//                    }
-//                    Spacer(Modifier.height(16.dp))
-//                }
-//            }
-
             // === Карточка «Управление» — все действия с людьми ===
             val hasPendingConfirmation = !isEditing &&
                     lastConfirmation != null &&

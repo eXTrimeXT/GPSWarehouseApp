@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -972,43 +971,6 @@ fun InventorizationItemsContent(
         // Оверлей сохранения факта
         if (isSavingFact) {
             SplashLoadingScreen()
-//            Box(
-//                modifier = Modifier
-//                    .fillMaxSize()
-//                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)),
-//                contentAlignment = Alignment.Center
-//            ) {
-//                Card(
-//                    shape = RoundedCornerShape(16.dp),
-//                    colors = CardDefaults.cardColors(
-//                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
-//                    ),
-//                    elevation = CardDefaults.cardElevation(8.dp)
-//                ) {
-//                    Column(
-//                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 24.dp),
-//                        horizontalAlignment = Alignment.CenterHorizontally,
-//                        verticalArrangement = Arrangement.spacedBy(12.dp)
-//                    ) {
-//                        CircularProgressIndicator(
-//                            modifier = Modifier.size(40.dp),
-//                            strokeWidth = 3.dp,
-//                            color = MaterialTheme.colorScheme.primary
-//                        )
-//                        Text(
-//                            "Сохранение…",
-//                            style = MaterialTheme.typography.titleMedium,
-//                            fontWeight = FontWeight.SemiBold
-//                        )
-//                        Text(
-//                            "Пожалуйста, подождите.\nЭто может занять до 20 секунд.",
-//                            style = MaterialTheme.typography.bodySmall,
-//                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-//                            textAlign = TextAlign.Center
-//                        )
-//                    }
-//                }
-//            }
         }
     }
 
