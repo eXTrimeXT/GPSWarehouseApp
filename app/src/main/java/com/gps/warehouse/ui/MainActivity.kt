@@ -64,6 +64,7 @@ import com.gps.warehouse.ui.gps_screens.warehouse.WmsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsWriteOffScreen
 import com.gps.warehouse.ui.themes.NewYearThemeWrapper
 import com.gps.warehouse.ui.viewmodels.MobileDevicesViewModel
+import com.gps.warehouse.utils.AppPreferences
 import com.gps.warehouse.utils.AppThemeMode
 import com.gps.warehouse.utils.Constants
 import com.gps.warehouse.utils.DataWedgeProfileManager
@@ -88,6 +89,9 @@ class MainActivity : ComponentActivity() {
         NotificationHelper.createNotificationChannel(this)
         // Обработка Intent при холодном старте
         handleIncomingIntent(intent)
+
+        // Обновляем настройки выбора среды из настроек
+        Constants.currentEnvironment = AppPreferences.getEnvironment(this)
 
         setContent {
             // MainViewModel

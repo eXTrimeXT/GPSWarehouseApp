@@ -1,5 +1,7 @@
 package com.gps.warehouse.utils
 
+import androidx.compose.ui.platform.LocalContext
+
 object Constants {
     // Текущая активная среда (по умолчанию TEST)
     var currentEnvironment: Environment = Environment.TEST

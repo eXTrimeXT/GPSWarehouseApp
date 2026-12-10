@@ -111,16 +111,35 @@ fun SettingsScreen(
                 showCowIcon = !showCowIcon
             }
         },
+//        onEnvSelected = { newEnv ->
+//            // Сохраняем выбор в настройки, но НЕ применяем к текущей сессии!
+//            selectedEnvForNextLogin = newEnv
+//            AppPreferences.setEnvironment(context, newEnv)
+//
+//            Toast.makeText(
+//                context,
+//                "Среда сохранена. Изменения вступят в силу силу при следующем входе!",
+//                Toast.LENGTH_LONG
+//            ).show()
+//        },
         onEnvSelected = { newEnv ->
-            // Сохраняем выбор в настройки, но НЕ применяем к текущей сессии!
+            if (newEnv == AppPreferences.getEnvironment(context)) return@SettingsContent // уже выбрано
             selectedEnvForNextLogin = newEnv
             AppPreferences.setEnvironment(context, newEnv)
 
             Toast.makeText(
                 context,
-                "Среда сохранена. Изменения вступят в силу силу при следующем входе!",
+                "Среда изменена на ${if (newEnv == Constants.Environment.PROD) "PROD" else "TEST"}. Выполняется выход...",
                 Toast.LENGTH_LONG
             ).show()
+
+            // Принудительный выход: очищаем токен и возвращаемся на логин
+            scope.launch {
+                viewModel.logout()
+//            }
+//                viewModel.logout {
+                    navController.navigate("login") { popUpTo(0) { inclusive = true }}
+            }
         },
         bmList = bmList,
         isChecking = isChecking,
@@ -447,7 +466,8 @@ fun SettingsContent(
                     // Перенесли подсказку сюда, чтобы она всегда была видна
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = " Изменения вступят в силу при следующем входе! ",
+//                        text = " Изменения вступят в силу при следующем входе! ",
+                        text = " Требуется выход из приложения ",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )

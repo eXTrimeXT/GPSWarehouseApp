@@ -25,6 +25,8 @@ data class InventorizationSessionDto(
     @SerializedName("end_date") val endDate: String? = null,
     @SerializedName("created_by") val createdBy: String? = null,
     @SerializedName("created_by_full_name") val createdByFullName: String? = null,
+    @SerializedName("closed_by") val closedBy: String? = null,
+    @SerializedName("closed_by_full_name") val closedByFullName: String? = null,
     @SerializedName("subject_to_inventory") val subjectToInventory: Boolean? = null
 )
 

@@ -876,6 +876,61 @@ fun SessionCard(session: InventorizationSessionDto, onClick: () -> Unit) {
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Spacer(Modifier.height(10.dp))
 
+            // TODO: добавить 2 поля при наличии session.createdByFullName и session.closedByFullName
+// === СОЗДАЛ / ЗАКРЫЛ ===
+// Показываем блок, только если есть хотя бы одно имя
+            if (!session.createdByFullName.isNullOrBlank() || !session.closedByFullName.isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Spacer(Modifier.height(10.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Создал
+                    session.createdByFullName?.takeIf { it.isNotBlank() }?.let { creator ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.PersonAdd,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Создал: $creator",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    // Закрыл (только если сессия завершена)
+                    session.closedByFullName?.takeIf { it.isNotBlank() }?.let { closer ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.PersonRemove, // или Icons.Default.CheckCircle
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Закрыл: $closer",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Spacer(Modifier.height(10.dp))
+            }
+
             // === НИЗ: Даты + стрелка ===
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -1151,8 +1206,8 @@ fun CompactDepartmentTreeNodeItem(
     selectedDepartmentCodes: Set<String>,
     onToggleSubtree: (Set<String>, Boolean) -> Unit
 ) {
-    var isExpanded by remember { mutableStateOf(false) }
-//    var isExpanded by remember { mutableStateOf(true) }
+//    var isExpanded by remember { mutableStateOf(false) }
+    var isExpanded by remember { mutableStateOf(true) }
     val hasChildren = node.children.isNotEmpty()
 
     // ВСЕ коды поддерева: сам узел (если есть код) + все потомки
@@ -2141,6 +2196,8 @@ private fun InventorizationSessionsContentPreview_Loaded() {
             endDate = "2026-12-31T00:00:00",
             createdBy = "0000015370",
             createdByFullName = "Малышев Тимур Максимович",
+            closedBy = "0000010680",
+            closedByFullName = "Малых Андрей Владимирович",
             subjectToInventory = true
         ),
         InventorizationSessionDto(
@@ -2248,7 +2305,7 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                     ),
                 ),
                 uiState = AssetViewModel.InventorizationUiState.SessionsLoaded(mockSessions),
-                showCreateDialog = true,
+                showCreateDialog = false,
                 selectedAssetTypeIds = emptySet(),
                 selectedDepartmentCodes = emptySet(),
                 selectedMaterialClasses = emptySet(),
