@@ -1,5 +1,6 @@
 package com.gps.warehouse.ui.login
 
+import android.content.pm.PackageManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
@@ -597,6 +598,19 @@ fun LoginScreenContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+
+                    // Версия приложения
+                    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                    Text(
+                        text = "Version · ${info.versionName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = textColor,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth().padding(vertical = 30.dp)
+//                            .padding(horizontal = 12.dp, vertical = 18.dp)
                     )
                 }
             }
