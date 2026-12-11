@@ -252,7 +252,7 @@ fun LoginScreenContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-// ===== ЛОГОТИП + ЗАГОЛОВОК =====
+            // ===== ЛОГОТИП + ЗАГОЛОВОК =====
             AnimatedVisibility(
                 visible = showLogo,
                 enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { -it / 4 }
@@ -490,6 +490,10 @@ fun LoginScreenContent(
                                             null,
                                             tint = MaterialTheme.colorScheme.onErrorContainer
                                         )
+//                                        var errorText = errorMessage.orEmpty()
+//                                        if (errorText == "java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.")
+//                                            errorText = "Установите правильную дату и время!"
+
                                         Text(
                                             text = errorMessage.orEmpty(),
                                             style = MaterialTheme.typography.bodyMedium,
