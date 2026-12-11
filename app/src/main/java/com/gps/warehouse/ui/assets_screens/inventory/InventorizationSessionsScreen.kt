@@ -876,9 +876,8 @@ fun SessionCard(session: InventorizationSessionDto, onClick: () -> Unit) {
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Spacer(Modifier.height(10.dp))
 
-            // TODO: добавить 2 поля при наличии session.createdByFullName и session.closedByFullName
-// === СОЗДАЛ / ЗАКРЫЛ ===
-// Показываем блок, только если есть хотя бы одно имя
+            // === СОЗДАЛ / ЗАКРЫЛ ===
+            // Показываем блок, только если есть хотя бы одно имя
             if (!session.createdByFullName.isNullOrBlank() || !session.closedByFullName.isNullOrBlank()) {
                 Spacer(Modifier.height(10.dp))
                 HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))

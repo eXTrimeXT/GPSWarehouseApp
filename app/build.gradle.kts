@@ -25,7 +25,7 @@ android {
      */
     defaultConfig {
         applicationId = "com.gps.warehouse"
-        minSdk = 30
+        minSdk = 29
         targetSdk = 36
         versionCode = 28        // 28 (текущая на сервере) -> 29 // - Обновление приложения происходит по этому параметру!
         versionName = "1.2.8"   // TEST v1.2.8 (текущая) -> v1.2.9
