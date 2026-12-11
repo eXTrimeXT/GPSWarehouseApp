@@ -4,6 +4,7 @@ import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import kotlin.io.encoding.Base64
 
 /**
  * Проверяет, что переданная дата-время отличается от текущего времени устройства менее чем на 1 минуту.
@@ -56,5 +57,18 @@ fun String?.formatIsoToReadable(pattern: String = "dd.MM.yyyy HH:mm"): String? {
             // Fallback: просто заменяем T на пробел и обрезаем до HH:MM
             raw.replace('T', ' ').take(16)
         }
+    }
+}
+
+/**
+ * Проверка любой строки на то, что она Base64
+ */
+fun String.isBase64(): Boolean {
+    if (this.isEmpty()) return false
+    return try {
+        Base64.decode(this)
+        true
+    } catch (e: IllegalArgumentException) {
+        false
     }
 }

@@ -62,7 +62,9 @@ import com.gps.warehouse.ui.gps_screens.warehouse.WmsReceiveScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsRequestsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsWriteOffScreen
+import com.gps.warehouse.ui.themes.NewYearThemeWrapper
 import com.gps.warehouse.ui.viewmodels.MobileDevicesViewModel
+import com.gps.warehouse.utils.AppPreferences
 import com.gps.warehouse.utils.AppThemeMode
 import com.gps.warehouse.utils.Constants
 import com.gps.warehouse.utils.DataWedgeProfileManager
@@ -87,6 +89,9 @@ class MainActivity : ComponentActivity() {
         NotificationHelper.createNotificationChannel(this)
         // Обработка Intent при холодном старте
         handleIncomingIntent(intent)
+
+        // Обновляем настройки выбора среды из настроек
+        Constants.currentEnvironment = AppPreferences.getEnvironment(this)
 
         setContent {
             // MainViewModel
@@ -113,7 +118,7 @@ class MainActivity : ComponentActivity() {
             val isOnline by networkMonitor.isOnline.collectAsState(initial = networkMonitor.isCurrentlyConnected())
 
             // Определяем DarkTheme на основе выбранного режима
-            val darkTheme = when (themeMode) {
+            val isDarkTheme = when (themeMode) {
                 AppThemeMode.DARK -> true
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.SYSTEM -> {
@@ -121,6 +126,14 @@ class MainActivity : ComponentActivity() {
                     val config = LocalConfiguration.current
                     config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
                 }
+                AppThemeMode.NEW_YEAR -> true
+            }
+
+            val isNewYearTheme = when (themeMode){
+                AppThemeMode.DARK -> false
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.SYSTEM -> false
+                AppThemeMode.NEW_YEAR -> true
             }
 
 //            LaunchedEffect(uiState) {
@@ -157,7 +170,7 @@ class MainActivity : ComponentActivity() {
             }
 
             MaterialTheme(
-                colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme(),
+                colorScheme = if (isDarkTheme) darkColorScheme() else lightColorScheme(),
                 typography = Typography()
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -199,7 +212,8 @@ class MainActivity : ComponentActivity() {
                                     mainViewModel.uiState.collect { state ->
                                         when (state) {
                                             is MainViewModel.UiState.LoggedIn -> {
-                                                val currentRoute = navController.currentDestination?.route
+                                                val currentRoute =
+                                                    navController.currentDestination?.route
                                                 if (currentRoute == "login") {
                                                     navController.navigate("home") {
                                                         popUpTo("login") { inclusive = true }
@@ -207,8 +221,10 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             }
+
                                             is MainViewModel.UiState.SessionExpired -> {
-                                                val currentRoute = navController.currentBackStackEntry?.destination?.route
+                                                val currentRoute =
+                                                    navController.currentBackStackEntry?.destination?.route
                                                 if (currentRoute != "login" && currentRoute != null) {
                                                     navController.navigate("login") {
                                                         popUpTo(0) { inclusive = true }
@@ -216,7 +232,10 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             }
-                                            else -> { Log.e("onCreate", "Error UiState: LoggedIn and SessionExpired is do not work!") }
+
+                                            else -> {
+                                                // Log.e("onCreate", "Error UiState: LoggedIn and SessionExpired is do not work!")
+                                            }
                                         }
                                     }
                                 }
@@ -227,7 +246,12 @@ class MainActivity : ComponentActivity() {
                             OfflineBannerOverlay(isOnline = isOnline)
 
                             // startDestination теперь "splash"
-                            NavHost(modifier = Modifier.weight(1f), navController = navController, startDestination = "splash") {
+                            NewYearThemeWrapper(isEnabled = isNewYearTheme, isDarkTheme = isDarkTheme) {
+                            NavHost(
+                                modifier = Modifier.weight(1f),
+                                navController = navController,
+                                startDestination = "splash"
+                            ) {
                                 // === НОВЫЙ ЭКРАН ЗАГРУЗКИ (SPLASH) ===
                                 composable("splash") {
                                     // Используем компонент
@@ -242,6 +266,7 @@ class MainActivity : ComponentActivity() {
                                                     launchSingleTop = true
                                                 }
                                             }
+
                                             is MainViewModel.UiState.Idle,
                                             is MainViewModel.UiState.Error,
                                             is MainViewModel.UiState.SessionExpired -> {
@@ -250,6 +275,7 @@ class MainActivity : ComponentActivity() {
                                                     launchSingleTop = true
                                                 }
                                             }
+
                                             else -> {} // Остаемся на splash, пока состояние Loading
                                         }
                                     }
@@ -383,9 +409,12 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 composable("profile") {
+                                    val assetViewModel: AssetViewModel = hiltViewModel()
+
                                     ProfileScreen(
                                         navController = navController,
-                                        viewModel = mainViewModel
+                                        viewModel = mainViewModel,
+                                        assetViewModel = assetViewModel
                                     )
                                 }
                                 composable("settings") {
@@ -439,15 +468,23 @@ class MainActivity : ComponentActivity() {
                                 ) { backStackEntry ->
                                     val assetViewModel: AssetViewModel = hiltViewModel()
 
-                                    val assetTypeId = backStackEntry.arguments?.getString("assetTypeId")?.toIntOrNull()
-                                    val assetTypeName = backStackEntry.arguments?.getString("assetTypeName")
-                                    val serialNumber = backStackEntry.arguments?.getString("serialNumber").orEmpty()
-                                    val inventoryId = backStackEntry.arguments?.getString("inventoryId").orEmpty()
-                                    val materialId = backStackEntry.arguments?.getString("materialId").orEmpty()
+                                    val assetTypeId =
+                                        backStackEntry.arguments?.getString("assetTypeId")
+                                            ?.toIntOrNull()
+                                    val assetTypeName =
+                                        backStackEntry.arguments?.getString("assetTypeName")
+                                    val serialNumber =
+                                        backStackEntry.arguments?.getString("serialNumber")
+                                            .orEmpty()
+                                    val inventoryId =
+                                        backStackEntry.arguments?.getString("inventoryId").orEmpty()
+                                    val materialId =
+                                        backStackEntry.arguments?.getString("materialId").orEmpty()
 
                                     AssetsByTypeScreen(
                                         assetTypeId = assetTypeId,
-                                        assetTypeName = assetTypeName?.replace('+', ' ') ?: "Все активы",
+                                        assetTypeName = assetTypeName?.replace('+', ' ')
+                                            ?: "Все активы",
                                         navController = navController,
                                         assetViewModel = assetViewModel,
                                         mainViewModel = mainViewModel,
@@ -582,15 +619,45 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
-                                composable("inventorization_items/{sessionId}/{isCompleted}") { backStackEntry ->
+                                composable(
+                                    route = "inventorization_items/{sessionId}",
+                                    arguments = listOf(
+                                        navArgument("sessionId") { type = NavType.IntType },
+                                    )
+                                ) { backStackEntry ->
                                     val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    val sessionId = backStackEntry.arguments?.getString("sessionId")?.toIntOrNull() ?: 0
-                                    val isCompleted = backStackEntry.arguments?.getString("isCompleted")?.toBoolean() ?: false
+                                    val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
 
                                     InventorizationItemsScreen(
                                         sessionId = sessionId,
-                                        isCompleted = isCompleted,
+                                        navController = navController,
+                                        assetViewModel = assetViewModel,
+                                        mainViewModel = mainViewModel
+                                    )
+                                }
+
+                                composable(
+                                    route = "inventorization_items/{sessionId}?highlightId={highlightId}",
+                                    arguments = listOf(
+                                        navArgument("sessionId") { type = NavType.IntType },
+                                        navArgument("highlightId") {
+                                            // Используем StringType, так как IntType не поддерживает nullable = true
+                                            type = NavType.StringType
+                                            nullable = true
+                                            defaultValue = null
+                                        }
+                                    )
+                                ) { backStackEntry ->
+                                    val assetViewModel: AssetViewModel = hiltViewModel()
+                                    val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
+
+                                    // Получаем как String и конвертируем в Int?
+                                    val highlightIdStr = backStackEntry.arguments?.getString("highlightId")
+                                    val highlightId = highlightIdStr?.toIntOrNull()
+
+                                    InventorizationItemsScreen(
+                                        sessionId = sessionId,
+                                        highlightInventorizationId = highlightId, // Передаем Int?
                                         navController = navController,
                                         assetViewModel = assetViewModel,
                                         mainViewModel = mainViewModel
@@ -621,7 +688,8 @@ class MainActivity : ComponentActivity() {
                                 composable("asset_notifications/asset/{assetId}") { backStackEntry ->
                                     val assetViewModel: AssetViewModel = hiltViewModel()
 
-                                    val assetId = backStackEntry.arguments?.getString("assetId")?.toIntOrNull()
+                                    val assetId = backStackEntry.arguments?.getString("assetId")
+                                        ?.toIntOrNull()
                                     val highlightId by mainViewModel.pendingHighlightNotificationId.collectAsState()
 
                                     NotificationsScreen(
@@ -649,6 +717,7 @@ class MainActivity : ComponentActivity() {
 //                            )
 //                        }
                             }
+                        }
                         }
 
                         // Диалог обновления оставляем во внешнем Box, чтобы он был поверх Column

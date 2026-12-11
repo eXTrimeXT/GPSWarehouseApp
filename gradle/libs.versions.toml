@@ -33,6 +33,7 @@ workRuntimeKtx = "2.9.0"
 appcompat = "1.7.1"
 foundation = "1.11.4"
 carUiLib = "2.6.0"
+remoteCreationCore = "1.0.0-alpha25"
 
 
 [libraries]
@@ -76,6 +77,7 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation", version.ref = "foundation" }
 car-ui-lib = { group = "com.android.car.ui", name = "car-ui-lib", version.ref = "carUiLib" }
+androidx-compose-remote-creation-core = { group = "androidx.compose.remote", name = "remote-creation-core", version.ref = "remoteCreationCore" }
 
 
 [plugins]

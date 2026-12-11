@@ -3,5 +3,6 @@ package com.gps.warehouse.utils
 enum class AppThemeMode(val value: String) {
     SYSTEM("system"),
     LIGHT("light"),
-    DARK("dark")
+    DARK("dark"),
+    NEW_YEAR("dark")
 }

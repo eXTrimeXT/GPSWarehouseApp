@@ -38,6 +38,7 @@ import com.gps.warehouse.ui.components.SapBadge
 import com.gps.warehouse.ui.components.SplashLoadingScreen
 import com.gps.warehouse.utils.InventoryQrParser
 import com.gps.warehouse.utils.ScannerManager
+import com.gps.warehouse.utils.isBase64
 import kotlinx.coroutines.launch
 import java.net.URLEncoder
 
@@ -81,26 +82,32 @@ fun AssetsByTypeScreen(
     // Защита от параллельных запросов
     var isRequestInFlight by remember { mutableStateOf(false) }
 
+    // Состояние для диалога выбора
+    var ambiguousScanData by remember { mutableStateOf<Pair<String, String>?>(null) }
+
     LaunchedEffect(Unit) {
         Log.d(TAG, "Initial load: requesting asset statuses")
         assetViewModel.loadAssetStatuses()
     }
 
-    fun processScannedData(scannedData: String) {
-        if (scannedData.isEmpty()) return
-        Log.d("AssetScan", "processScannedData: $scannedData")
-
-        val scannedValue = InventoryQrParser.parseAny(scannedData)
-        if (scannedValue == null) {
-            Toast.makeText(context, "Не удалось распознать код", android.widget.Toast.LENGTH_SHORT).show()
-            return
+    // Функция извлечения вариантов из строки типа "Z000123 (1050457)"
+    fun parseAmbiguousScan(raw: String): Pair<String, String>? {
+        val regex = """^([a-zA-Z0-9]+)\s*\(([^)]+)\)$""".toRegex()
+        val match = regex.find(raw.trim())
+        return if (match != null) {
+            val first = match.groupValues[1]
+            val second = match.groupValues[2]
+            Pair(first, second)
+        } else {
+            null
         }
+    }
 
-        // Запускаем серверный поиск в корутине
+    fun executeSearch(valueToSearch: String) {
         scope.launch {
             isSearching = true
             try {
-                val (foundAsset, usedValue, matchType) = assetViewModel.findAssetByScanValue(scannedValue)
+                val (foundAsset, usedValue, matchType) = assetViewModel.findAssetByScanValue(valueToSearch)
 
                 if (foundAsset != null) {
                     val assetTypeIdStr = foundAsset.assetTypeId?.toString() ?: "0"
@@ -118,19 +125,42 @@ fun AssetsByTypeScreen(
                         null -> Unit
                     }
 
-                    Log.d("AssetScan", "Navigating to route: $route")
                     navController.navigate(route) { launchSingleTop = true }
                 } else {
-                    Toast.makeText(context, "Актив '$scannedValue' не найден", Toast.LENGTH_LONG).show()
+                    if (valueToSearch.isBase64()) {
+                        Toast.makeText(context, "Отсканированный QR-код зашифрован в формате Base64 !", Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(context, "Актив '$valueToSearch' не найден", Toast.LENGTH_LONG).show()
+                    }
                 }
             } catch (e: Exception) {
-                Log.e("AssetScan", "Ошибка поиска: ${e.message}", e)
+                Log.e(TAG, "Ошибка поиска: ${e.message}")
                 Toast.makeText(context, "Ошибка поиска: ${e.message}", Toast.LENGTH_SHORT).show()
             } finally {
                 isSearching = false
             }
         }
+    }
 
+    fun processScannedData(scannedData: String) {
+        if (scannedData.isEmpty()) return
+        Log.d(TAG, "processScannedData: $scannedData")
+
+        val parsedValue = InventoryQrParser.parseAny(scannedData)
+        if (parsedValue == null) {
+            Toast.makeText(context, "Не удалось распознать код", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        // Проверяем на формат "Z000123 (1050457)"
+        val ambiguous = parseAmbiguousScan(parsedValue)
+        if (ambiguous != null) {
+            // Если формат совпал, показываем диалог и НЕ ищем сразу
+            ambiguousScanData = ambiguous
+        } else {
+            // Если формат обычный, ищем сразу
+            executeSearch(parsedValue)
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -303,6 +333,58 @@ fun AssetsByTypeScreen(
         },
         onBackClick = { navController.popBackStack() }
     )
+
+    // Диалог выбора при неоднозначном QR
+    ambiguousScanData?.let { (option1, option2) ->
+        AlertDialog(
+            onDismissRequest = { ambiguousScanData = null },
+            icon = { Icon(Icons.Default.Search, contentDescription = null) },
+            title = { Text("Какой номер использовать?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Считанный QR-код содержит два номера. Выберите, по какому искать актив:")
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // Кнопки-варианты
+                    Button(
+                        onClick = {
+                            ambiguousScanData = null
+                            executeSearch(option1)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    ) {
+                        Text(option1)
+                    }
+
+                    Button(
+                        onClick = {
+                            ambiguousScanData = null
+                            executeSearch(option2)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    ) {
+                        Text(option2)
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { ambiguousScanData = null }) {
+                    Text("Отмена")
+                }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

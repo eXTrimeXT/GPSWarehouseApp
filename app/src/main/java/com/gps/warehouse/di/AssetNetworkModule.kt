@@ -23,13 +23,14 @@ object AssetNetworkModule {
     @Provides
     @Singleton
     @Named("asset")
-    fun provideAssetOkHttpClient(authInterceptor: AuthInterceptor): OkHttpClient {
+    fun provideAssetOkHttpClient(authInterceptor: AuthInterceptor, assetDynamicUrlInterceptor: AssetDynamicUrlInterceptor): OkHttpClient {
         val loggingInterceptor = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.BODY
         }
 
         return OkHttpClient.Builder()
-            .addInterceptor(authInterceptor)               // ДОБАВЛЕНО: Перехватывает 401 ошибки
+            .addInterceptor(authInterceptor)               // Перехватывает 401 ошибки
+            .addInterceptor(assetDynamicUrlInterceptor)    // Динамически изменяем URL
             .addInterceptor(loggingInterceptor)            // Добавляем логгер
             .connectTimeout(30, TimeUnit.SECONDS)   // Тайм-аут на установление соединения
             .readTimeout(30, TimeUnit.SECONDS)      // Тайм-аут на чтение данных

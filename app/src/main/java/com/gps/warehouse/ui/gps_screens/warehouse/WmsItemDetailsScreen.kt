@@ -793,7 +793,7 @@ private fun WmsHeaderCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = item.name.ifBlank { "Без названия" },
+                    text = if (item.name.isNullOrBlank()) "Без названия" else item.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
@@ -1462,7 +1462,7 @@ private fun ItemInfoCard(item: WmsItemDto) {
             }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = item.name,
+                text = if (item.name.isNullOrBlank()) "Без названия" else item.name,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

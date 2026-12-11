@@ -107,6 +107,15 @@ class LocalStorage @Inject constructor(private val context: Context) {
             val value = preferences[THEME_MODE_KEY] ?: AppThemeMode.SYSTEM.value
             AppThemeMode.entries.firstOrNull { it.value == value } ?: AppThemeMode.SYSTEM
         }
+
+    /**
+     * Сохраняет выбранную тему оформления
+     */
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.dataStore.edit { preferences ->
+            preferences[THEME_MODE_KEY] = mode.name
+        }
+    }
     // ======================== Тема ========================
 
 

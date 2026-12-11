@@ -25,11 +25,11 @@ android {
      */
     defaultConfig {
         applicationId = "com.gps.warehouse"
-        minSdk = 30
+        minSdk = 29
         targetSdk = 36
-        versionCode = 25        // 25 (текущая на сервере) -> 26 // - Обновление приложения происходит по этому параметру!
-//        versionName = "1.2.5"   // TEST v1.2.5 (текущая) -> v1.2.6
-        versionName = "1.1.0"   // PROD v1.0.9 (текущая) -> v1.1.0
+        versionCode = 28        // 28 (текущая на сервере) -> 29 // - Обновление приложения происходит по этому параметру!
+        versionName = "1.2.8"   // TEST v1.2.8 (текущая) -> v1.2.9
+//        versionName = "1.1.0"   // PROD v1.0.9 (текущая) -> v1.1.0
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -97,6 +97,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.car.ui.lib)
+//    implementation(libs.androidx.compose.remote.creation.core)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
 

@@ -1,6 +1,9 @@
 package com.gps.warehouse.ui.settings
 
 import android.widget.Toast
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,12 +15,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.BmListDto
 import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.components.AppIconCow
 import com.gps.warehouse.ui.components.AppIconProd
 import com.gps.warehouse.ui.components.AppIconTest
 import com.gps.warehouse.ui.components.MyCustomActionBar
@@ -26,6 +31,7 @@ import com.gps.warehouse.ui.components.UpdateDialog
 import com.gps.warehouse.ui.home.HomeTab
 import com.gps.warehouse.ui.home.isTabFilter
 import com.gps.warehouse.utils.AppPreferences
+import com.gps.warehouse.utils.AppThemeMode
 import com.gps.warehouse.utils.Constants
 import com.gps.warehouse.utils.UpdateManager
 import kotlinx.coroutines.launch
@@ -68,6 +74,17 @@ fun SettingsScreen(
     // Сохранённый индекс вкладки
     var savedTabIndex by remember { mutableIntStateOf(AppPreferences.getDefaultTab(context)) }
 
+    // состояние среды по умолчанию
+    var currentEnv by remember { mutableStateOf(AppPreferences.getEnvironment(context)) }
+    var selectedEnvForNextLogin by remember { mutableStateOf(AppPreferences.getEnvironment(context)) }
+
+    // Собираем текущую тему
+    val themeMode by viewModel.themeMode.collectAsState()
+
+    // Пасхалка
+    var showCowIcon by remember { mutableStateOf(false) }
+    val isProd = Constants.currentEnvironment == Constants.Environment.PROD
+
     // Корректировка вкладки если нет прав на Assets
     LaunchedEffect(hasPermissions, savedTabIndex) {
         if (savedTabIndex == 2 && !hasPermissions) {
@@ -82,6 +99,48 @@ fun SettingsScreen(
         currentVersionName = currentVersionName,
         currentVersionCode = currentVersionCode,
         savedTabIndex = savedTabIndex,
+        currentEnv = selectedEnvForNextLogin,
+        themeMode = themeMode,
+        onThemeModeSelected = { newMode ->
+            viewModel.setThemeMode(newMode)
+        },
+        isProd = isProd,
+        showCowIcon = showCowIcon,
+        onToggleCow = {
+            if (!isProd) {
+                showCowIcon = !showCowIcon
+            }
+        },
+//        onEnvSelected = { newEnv ->
+//            // Сохраняем выбор в настройки, но НЕ применяем к текущей сессии!
+//            selectedEnvForNextLogin = newEnv
+//            AppPreferences.setEnvironment(context, newEnv)
+//
+//            Toast.makeText(
+//                context,
+//                "Среда сохранена. Изменения вступят в силу силу при следующем входе!",
+//                Toast.LENGTH_LONG
+//            ).show()
+//        },
+        onEnvSelected = { newEnv ->
+            if (newEnv == AppPreferences.getEnvironment(context)) return@SettingsContent // уже выбрано
+            selectedEnvForNextLogin = newEnv
+            AppPreferences.setEnvironment(context, newEnv)
+
+            Toast.makeText(
+                context,
+                "Среда изменена на ${if (newEnv == Constants.Environment.PROD) "PROD" else "TEST"}. Выполняется выход...",
+                Toast.LENGTH_LONG
+            ).show()
+
+            // Принудительный выход: очищаем токен и возвращаемся на логин
+            scope.launch {
+                viewModel.logout()
+//            }
+//                viewModel.logout {
+                    navController.navigate("login") { popUpTo(0) { inclusive = true }}
+            }
+        },
         bmList = bmList,
         isChecking = isChecking,
         isDownloading = isDownloading,
@@ -105,7 +164,8 @@ fun SettingsScreen(
                     if (remote.versionCode > currentVersionCode) {
                         showUpdateDialog = true
                     } else {
-                        Toast.makeText(context, "Установлена последняя версия", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Установлена последняя версия", Toast.LENGTH_SHORT)
+                            .show()
                     }
                 } else {
                     errorMessage = "Ошибка подключения к серверу обновлений."
@@ -140,6 +200,13 @@ fun SettingsContent(
     currentVersionName: String,
     currentVersionCode: Int,
     savedTabIndex: Int,
+    currentEnv: Constants.Environment,
+    themeMode: AppThemeMode,
+    onThemeModeSelected: (AppThemeMode) -> Unit,
+    isProd: Boolean,
+    showCowIcon: Boolean,
+    onToggleCow: () -> Unit,
+    onEnvSelected: (Constants.Environment) -> Unit,
     bmList: List<BmListDto>,
     isChecking: Boolean,
     isDownloading: Boolean,
@@ -164,20 +231,139 @@ fun SettingsContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-//            Box(modifier = Modifier.fillMaxWidth().padding(start = 8.dp)){
-                // Иконка приложения
-                if (Constants.BASE_URL_API.contains("gps-rs")) {
-                    AppIconProd()
+            // ===== ИКОНКА С ПАСХАЛКОЙ =====
+            Crossfade(
+                targetState = showCowIcon,
+                animationSpec = tween(400),
+                label = "SettingsIconSwitch"
+            ) { isCow ->
+                if (isCow) {
+                    // Корова (занимает всю ширину, чтобы влезла целиком)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onTap = { onToggleCow() }, // Клик по корове скрывает её
+                                    onLongPress = { onToggleCow() }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AppIconCow(modifier = Modifier.fillMaxSize())
+                    }
                 } else {
-                    AppIconTest()
+                    // Обычная иконка (Prod или Test)
+                    Box(
+                        modifier = Modifier
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onLongPress = { onToggleCow() } // Долгое нажатие вызывает корову
+                                )
+                            }
+                    ) {
+                        if (isProd) {
+                            AppIconProd()
+                        } else {
+                            AppIconTest()
+                        }
+                    }
                 }
-//            }
-            // ================== НАСТРОЙКА ВКЛАДКИ ПО УМОЛЧАНИЮ ==================
+            }
+
+            // Тема оформления
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Тема оформления", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    var themeExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(
+                            onClick = { themeExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = when (themeMode) {
+                                    AppThemeMode.LIGHT -> "Светлая"
+                                    AppThemeMode.DARK -> "Темная"
+                                    AppThemeMode.SYSTEM -> "Системная"
+                                    AppThemeMode.NEW_YEAR -> "Новогодняя"
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(
+                            expanded = themeExpanded,
+                            onDismissRequest = { themeExpanded = false }
+                        ) {
+                            // Светлая
+                            DropdownMenuItem(
+                                text = { Text("Светлая") },
+                                onClick = {
+                                    onThemeModeSelected(AppThemeMode.LIGHT)
+                                    themeExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (themeMode == AppThemeMode.LIGHT) {
+                                        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            )
+                            // Темная
+                            DropdownMenuItem(
+                                text = { Text("Темная") },
+                                onClick = {
+                                    onThemeModeSelected(AppThemeMode.DARK)
+                                    themeExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (themeMode == AppThemeMode.DARK) {
+                                        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            )
+                            // Системная
+                            DropdownMenuItem(
+                                text = { Text("Системная") },
+                                onClick = {
+                                    onThemeModeSelected(AppThemeMode.SYSTEM)
+                                    themeExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (themeMode == AppThemeMode.SYSTEM) {
+                                        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            )
+                            // Новогодняя
+                            DropdownMenuItem(
+                                text = { Text("Новогодняя") },
+                                onClick = {
+                                    onThemeModeSelected(AppThemeMode.NEW_YEAR)
+                                    themeExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (themeMode == AppThemeMode.NEW_YEAR) {
+                                        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Вкладки по умолчанию
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Интерфейс", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("Вкладка, открываемая при запуске", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Вкладка, открываемая при запуске",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                     Spacer(Modifier.height(12.dp))
 
                     var expanded by remember { mutableStateOf(false) }
@@ -217,7 +403,78 @@ fun SettingsContent(
                 }
             }
 
-            // === НОВЫЙ БЛОК: Сканирование камерой ===
+            // Выбор среды по умолчанию
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Выбор сервера для подключения", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+
+                    var envExpanded by remember { mutableStateOf(false) }
+
+                    Box {
+                        OutlinedButton(
+                            onClick = { envExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                // Отображаем выбранную среду
+                                text = if (currentEnv == Constants.Environment.PROD) "Продуктивный" else "Тестовый",
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+
+                        DropdownMenu(
+                            expanded = envExpanded,
+                            onDismissRequest = { envExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Продуктивный") },
+                                onClick = {
+                                    onEnvSelected(Constants.Environment.PROD)
+                                    envExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (currentEnv == Constants.Environment.PROD) {
+                                        Icon(
+                                            Icons.Default.Check,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Тестовый") },
+                                onClick = {
+                                    onEnvSelected(Constants.Environment.TEST)
+                                    envExpanded = false
+                                },
+                                leadingIcon = {
+                                    if (currentEnv == Constants.Environment.TEST) {
+                                        Icon(
+                                            Icons.Default.Check,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // Перенесли подсказку сюда, чтобы она всегда была видна
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+//                        text = " Изменения вступят в силу при следующем входе! ",
+                        text = " Требуется выход из приложения ",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+
+            // === Блок сканирование камерой ===
             Card(
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -303,8 +560,14 @@ fun SettingsContent(
                             color = DividerDefaults.color
                         )
                         Text("Доступна:", color = MaterialTheme.colorScheme.primary)
-                        Text("Версия: ${remote.versionName}", color = MaterialTheme.colorScheme.primary)
-                        Text("Версия кода: ${remote.versionCode}", color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            "Версия: ${remote.versionName}",
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "Версия кода: ${remote.versionCode}",
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
@@ -334,6 +597,13 @@ fun SettingsContentPreview_Downloading() {
                 currentVersionName = "1.2.3",
                 currentVersionCode = 42,
                 savedTabIndex = 1,
+                currentEnv = Constants.Environment.TEST,
+                themeMode = AppThemeMode.NEW_YEAR,
+                onThemeModeSelected = {},
+                isProd = false,
+                showCowIcon = true,
+                onToggleCow = {},
+                onEnvSelected = {},
                 bmList = emptyList(),
                 isChecking = false,
                 isDownloading = true,
@@ -362,6 +632,13 @@ fun SettingsContentPreview_UpdateAvailable() {
                 currentVersionName = "1.2.3",
                 currentVersionCode = 42,
                 savedTabIndex = 1,
+                currentEnv = Constants.Environment.TEST,
+                themeMode = AppThemeMode.LIGHT,
+                onThemeModeSelected = {},
+                isProd = false,
+                showCowIcon = true,
+                onToggleCow = {},
+                onEnvSelected = {},
                 bmList = emptyList(),
                 isChecking = false,
                 isDownloading = false,

@@ -25,8 +25,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.gps.warehouse.data.remote.gps_dto.AssetsInfoDto
 import com.gps.warehouse.data.remote.gps_dto.BmListDto
+import com.gps.warehouse.data.remote.gps_dto.PermissionDepartmentDto
 import com.gps.warehouse.data.remote.gps_dto.PermissionDto
+import com.gps.warehouse.data.remote.gps_dto.UserProfileResponse
+import com.gps.warehouse.data.remote.gps_dto.WarehousePermissionDto
 import com.gps.warehouse.ui.AssetViewModel
 import com.gps.warehouse.ui.MainViewModel
 import com.gps.warehouse.utils.AppPreferences
@@ -47,6 +51,7 @@ fun HomeScreen(
     assetViewModel: AssetViewModel
 ) {
     val tabs = HomeTab.entries.toTypedArray()
+    val userProfile by mainViewModel.userProfile.collectAsState()
     val gpsPermissions by mainViewModel.gpsPermissions.collectAsState()
     val isUserAssetsAdmin by mainViewModel.userIsAssetsAdmin.collectAsState()
     val bmList by mainViewModel.bmList.collectAsState()
@@ -91,6 +96,7 @@ fun HomeScreen(
                     .padding(paddingValues),
                 selectedTabIndex = selectedTabIndex,
                 onNavigate = { route -> navController.navigate(route) },
+                userProfile = userProfile,
                 permissions = gpsPermissions,
                 isUserAssetsAdmin = isUserAssetsAdmin,
                 bmList = bmList,
@@ -117,6 +123,7 @@ fun HomeScreenContent(
     modifier: Modifier = Modifier,
     selectedTabIndex: Int,
     onNavigate: (String) -> Unit,
+    userProfile: UserProfileResponse?,
     permissions: List<PermissionDto>,
     isUserAssetsAdmin: Boolean,
     bmList: List<BmListDto>,
@@ -217,6 +224,8 @@ fun HomeScreenContent(
             // Вкладка "Активы"
             2 -> {
                 val isPermissions = permissions.any { it.read }
+                val role = userProfile?.assets?.role ?: "VIEWER" // VIEWER | ADMIN | INVENTORY_COMMISSION | ASSET_RESPONSIBLE | ASSETS_MANAGER
+
                 Log.d("asset_types", isPermissions.toString())
                 if (isPermissions || isUserAssetsAdmin)
                     MenuButton(
@@ -255,6 +264,7 @@ fun HomeScreenContent(
                         isVisible = TAB_VISIBLE
                     )
 
+                if (role != "VIEWER")
                 MenuButton(
                     title = "Инвентаризация",
                     subtitle = "Сессии инвентаризации по типам",
@@ -437,21 +447,47 @@ private fun HomeScreenPreview() {
             modifier = Modifier.padding(paddingValues),
             selectedTabIndex = selectedTabIndex,
             onNavigate = { },
-            permissions = permissions,
-            isUserAssetsAdmin = false,
-            bmList = listOf(
-                BmListDto(
-                    icon = "warehouse",
-                    icon1 = "history",
-                    idMenu1 = "18",
-                    idMenu2 = "45",
-                    link = "warehouse_store_history",
-                    mainLevel = "18",
-                    name = "Warehouse  management",
-                    name1 = "warehouse_store_history",
-                    nameRule = "qrcode_pda",
+            userProfile = UserProfileResponse(
+                id = "91",
+                login = "ivanov_aa",
+                section = "Складская логистика",
+                department = "SDG",
+                lastTime = "14:33:23 27.04.2026",
+                lastIp = "192.168.1.105",
+                warehousePermissions = listOf(
+                    WarehousePermissionDto(id = "1", name = "3051", isLeader = "1", isVirtual = "0"),
+                    WarehousePermissionDto(id = "2", name = "4007", isLeader = "0", isVirtual = "0"),
+                    WarehousePermissionDto(id = "3", name = "Архив", isLeader = "0", isVirtual = "1")
+                ),
+                assetsIsAdmin = false,
+                permissions = listOf(
+                    PermissionDto(nameGroup = "android_data", read = true, write = false)
+                ),
+                bmList = null,
+                permissionDepartments = listOf(
+                    PermissionDepartmentDto(
+                        department = "RDC",
+                        departmentCode = "RU1050099",
+                        nameGroup = "Активы RDC"
+                    )
+                ),
+                gpsPermission = emptyList(),
+                assets = AssetsInfoDto(
+                    role = "ADMIN",
+                    permissions = listOf(),
+                    types = listOf(
+                        PermissionDto(
+                            nameGroup = "RDC",
+                            read = true,
+                            write = true
+                        )
+                    ),
+                    assetsIsAdmin = true
                 )
             ),
+            permissions = permissions,
+            isUserAssetsAdmin = false,
+            bmList = listOf(),
             notificationCount = 1
         )
     }
@@ -480,6 +516,44 @@ private fun HomeScreenPreview2() {
             modifier = Modifier.padding(paddingValues),
             selectedTabIndex = selectedTabIndex,
             onNavigate = { },
+            userProfile = UserProfileResponse(
+                id = "91",
+                login = "ivanov_aa",
+                section = "Складская логистика",
+                department = "SDG",
+                lastTime = "14:33:23 27.04.2026",
+                lastIp = "192.168.1.105",
+                warehousePermissions = listOf(
+                    WarehousePermissionDto(id = "1", name = "3051", isLeader = "1", isVirtual = "0"),
+                    WarehousePermissionDto(id = "2", name = "4007", isLeader = "0", isVirtual = "0"),
+                    WarehousePermissionDto(id = "3", name = "Архив", isLeader = "0", isVirtual = "1")
+                ),
+                assetsIsAdmin = false,
+                permissions = listOf(
+                    PermissionDto(nameGroup = "android_data", read = true, write = false)
+                ),
+                bmList = null,
+                permissionDepartments = listOf(
+                    PermissionDepartmentDto(
+                        department = "RDC",
+                        departmentCode = "RU1050099",
+                        nameGroup = "Активы RDC"
+                    )
+                ),
+                gpsPermission = emptyList(),
+                assets = AssetsInfoDto(
+                    role = "VIEWER",
+                    permissions = listOf(),
+                    types = listOf(
+                        PermissionDto(
+                            nameGroup = "RDC",
+                            read = true,
+                            write = true
+                        )
+                    ),
+                    assetsIsAdmin = true
+                )
+            ),
             permissions = emptyList(),
             isUserAssetsAdmin = true,
             bmList = emptyList(),

@@ -93,7 +93,7 @@ data class GetWmsRequest(
 // Ответ от API getwms (один элемент списка)
 data class WmsItemDto(
     val id: Int,
-    val name: String,                                           // Наименование
+    val name: String?,                                           // Наименование
     val material: String,                                       // Артикул
     val max: Int,                                               // Максимальный остаток
     val min: Int,                                               // Минимальный остаток

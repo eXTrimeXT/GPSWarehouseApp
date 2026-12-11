@@ -151,7 +151,7 @@ fun NotificationsScreen(
                                     it.sessionId == notification.sessionId &&
                                     it.status == "completed"
                                 } else false
-                        navController.navigate("inventorization_items/${notification.sessionId}/${isCompleted}")
+                        navController.navigate("inventorization_items/${notification.sessionId}")
                     }
                 }
             }

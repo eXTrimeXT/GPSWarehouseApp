@@ -67,7 +67,7 @@ fun PackToWarehouseScreen(
         if (scannedData.isNotEmpty()) {
             handleScanForPacking(
                 scannedData = scannedData,
-                onParsed = { mat, code ->
+                onParsed = { mat, code, qty ->
                     // Принудительно не читаем штрихкод
                     if (code.isEmpty()){
                         Toast.makeText(context, "Необходимо сканировать QR-код!", Toast.LENGTH_SHORT).show()
@@ -76,7 +76,7 @@ fun PackToWarehouseScreen(
                     if (mat.isNotEmpty() && code.isNotEmpty()) {
                         materialArticle = mat
                         uniqueCode = code
-                        quantity = "1"
+                        quantity = qty.toString()
                     }
                 },
                 onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
@@ -118,7 +118,11 @@ fun PackToWarehouseScreen(
                 Toast.makeText(context, "Введите артикул", Toast.LENGTH_SHORT).show()
                 return@PackToWarehouseContent
             }
-            val qtyInt = quantity.toIntOrNull() ?: 1
+            val qtyInt = quantity.toIntOrNull()
+            if (qtyInt == null || qtyInt <= 0) {
+                Toast.makeText(context, "Введите корректное количество", Toast.LENGTH_SHORT).show()
+                return@PackToWarehouseContent
+            }
             // Примечание: убедитесь, что в ViewModel есть метод packMaterialToWarehouse
             // Если нет, используйте существующий packMaterial
             viewModel.packMaterial(materialArticle, qtyInt, uniqueCode.ifBlank { "MANUAL_${System.currentTimeMillis()}" })
@@ -144,14 +148,14 @@ fun PackToWarehouseScreen(
 
 private fun handleScanForPacking(
     scannedData: String,
-    onParsed: (String, String) -> Unit,
+    onParsed: (String, String, Int) -> Unit,
     onError: (String) -> Unit
 ) {
     val parsedData = BarcodeParser.parse(scannedData)
 
     if (parsedData != null) {
         // Передаем материал и код в коллбэк
-        onParsed(parsedData.material, parsedData.code)
+        onParsed(parsedData.material, parsedData.code, parsedData.qty)
     } else {
         onError("Неверный формат штрихкода")
     }
@@ -265,9 +269,12 @@ fun PackToWarehouseContent(
                             onValueChange = { newValue ->
                                 // Разрешаем ввод только цифр и ограничиваем длину до 3 знаков
                                 if (newValue.text.all { it.isDigit() } && newValue.text.length <= 3) {
-                                    qtyFieldValue = newValue.copy(
+                                    val updatedValue = newValue.copy(
                                         selection = TextRange(newValue.text.length)
                                     )
+                                    qtyFieldValue = updatedValue
+                                    // передаем новое значение наверх в ViewModel
+                                    onQuantityChange(updatedValue.text)
                                 }
                             },
                             label = { Text("Количество") },
