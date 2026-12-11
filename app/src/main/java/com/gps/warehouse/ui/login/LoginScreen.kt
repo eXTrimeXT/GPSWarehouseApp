@@ -608,9 +608,7 @@ fun LoginScreenContent(
                         fontFamily = FontFamily.Monospace,
                         color = textColor,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth().padding(vertical = 30.dp)
-//                            .padding(horizontal = 12.dp, vertical = 18.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 30.dp)
                     )
                 }
             }

@@ -586,7 +586,9 @@ fun SettingsContent(
 }
 
 // ====================== 3. ПРЕВЬЮ ======================
-@Preview(showBackground = true, name = "Settings - Downloading")
+@Preview(showBackground = true, name = "Settings - Downloading",
+    device = "spec:width=1080px,height=3000px,dpi=440"
+)
 @Composable
 fun SettingsContentPreview_Downloading() {
     MaterialTheme {
@@ -621,7 +623,9 @@ fun SettingsContentPreview_Downloading() {
     }
 }
 
-@Preview(showBackground = true, name = "Settings - Update Available")
+@Preview(showBackground = true, name = "Settings - Update Available",
+    device = "spec:width=1080px,height=3200px,dpi=440"
+)
 @Composable
 fun SettingsContentPreview_UpdateAvailable() {
     MaterialTheme {
