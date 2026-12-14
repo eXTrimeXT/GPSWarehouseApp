@@ -761,7 +761,7 @@ fun InventorizationSessionsContent(
             onCreateSession = { assetTypeIds, departmentCodes, materialClasses, start, end, subjectToInventory ->
                 onCreateSession(assetTypeIds, departmentCodes, materialClasses, start, end, subjectToInventory)
             },
-            onRetry = { onRetry }
+            onRetry = { onRetry() }
         )
     }
 }
