@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mainViewModel: MainViewModel = hiltViewModel()
 
-            // ─── ИЗМЕНЕНИЕ: sessionState вместо uiState ───
+            // sessionState вместо uiState
             val sessionState by mainViewModel.sessionState.collectAsState()
 
             val themeMode by mainViewModel.themeMode.collectAsState()
@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(Unit) {
                                 var lastRoute = navController.currentDestination?.route
 
-                                // ─── 1. Отслеживаем смену экранов (без clearGlobalError — его нет) ───
+                                // ─── Отслеживаем смену экранов (без clearGlobalError — его нет) ───
                                 launch {
                                     navController.currentBackStackEntryFlow.collect { entry ->
                                         val newRoute = entry.destination.route
@@ -178,7 +178,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                // ─── 2. Отслеживаем состояние авторизации ───
+                                // ─── Отслеживаем состояние авторизации ───
                                 launch {
                                     mainViewModel.sessionState.collect { state ->
                                         when (state) {
