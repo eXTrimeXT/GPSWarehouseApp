@@ -60,7 +60,6 @@ private const val TAG = "INVENTORY_SCREEN"
 @Composable
 fun InventorizationItemsScreen(
     sessionId: Int,
-//    isCompleted: Boolean,
     highlightInventorizationId: Int? = null,
     navController: NavHostController,
     assetViewModel: AssetViewModel,
@@ -711,7 +710,6 @@ fun InventorizationItemsContent(
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
-//                enabled = !isCompleted
             )
 
             // === Раскрывающиеся фильтры ===

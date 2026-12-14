@@ -27,9 +27,8 @@ android {
         applicationId = "com.gps.warehouse"
         minSdk = 29
         targetSdk = 36
-        versionCode = 28        // 28 (текущая на сервере) -> 29 // - Обновление приложения происходит по этому параметру!
-        versionName = "1.2.8"   // TEST v1.2.8 (текущая) -> v1.2.9
-//        versionName = "1.1.0"   // PROD v1.0.9 (текущая) -> v1.1.0
+        versionCode = 29        // 29 (текущая на сервере) -> 30 // - Обновление приложения происходит по этому параметру!
+        versionName = "1.2.9"   // v1.2.9 (текущая) -> v1.3.0
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

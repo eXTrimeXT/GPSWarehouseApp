@@ -24,10 +24,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
+import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import javax.net.ssl.SSLHandshakeException
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
@@ -322,7 +324,16 @@ class MainViewModel @Inject constructor(
 //                     Ошибка авторизации - показываем сообщение от сервера
                     _uiState.value = UiState.Error(gpsResponse.msg.ifEmpty { "Ошибка авторизации" })
                 }
-            } catch (e: Exception) {
+            }
+            catch (e: UnknownHostException) {
+                Log.e("MainViewModel", "Ошибка сети: ${e.message}", e)
+                _uiState.value = UiState.Error("Сетевая ошибка, попробуйте еще раз!")
+            }
+            catch (e: SSLHandshakeException) {
+                Log.e("MainViewModel", "Ошибка сертификата: ${e.message}", e)
+                _uiState.value = UiState.Error("Установите правильную дату и время!")
+            }
+            catch (e: Exception) {
                 Log.e("MainViewModel", "Ошибка входа: ${e.message}", e)
                 _uiState.value = UiState.Error(e.message ?: "Ошибка сети")
             }

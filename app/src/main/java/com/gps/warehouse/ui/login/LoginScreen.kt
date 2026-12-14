@@ -1,5 +1,6 @@
 package com.gps.warehouse.ui.login
 
+import android.content.pm.PackageManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
@@ -252,7 +253,7 @@ fun LoginScreenContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-// ===== ЛОГОТИП + ЗАГОЛОВОК =====
+            // ===== ЛОГОТИП + ЗАГОЛОВОК =====
             AnimatedVisibility(
                 visible = showLogo,
                 enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { -it / 4 }
@@ -490,6 +491,10 @@ fun LoginScreenContent(
                                             null,
                                             tint = MaterialTheme.colorScheme.onErrorContainer
                                         )
+//                                        var errorText = errorMessage.orEmpty()
+//                                        if (errorText == "java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.")
+//                                            errorText = "Установите правильную дату и время!"
+
                                         Text(
                                             text = errorMessage.orEmpty(),
                                             style = MaterialTheme.typography.bodyMedium,
@@ -593,6 +598,17 @@ fun LoginScreenContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+
+                    // Версия приложения
+                    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                    Text(
+                        text = "Version · ${info.versionName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = textColor,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 30.dp)
                     )
                 }
             }

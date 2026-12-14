@@ -1,7 +1,5 @@
 package com.gps.warehouse.utils
 
-import androidx.compose.ui.platform.LocalContext
-
 object Constants {
     // Текущая активная среда (по умолчанию TEST)
     var currentEnvironment: Environment = Environment.TEST
@@ -32,7 +30,7 @@ object Constants {
             }
             Environment.PROD -> {
                 TAB_VISIBLE = true // Или false, если на проде не нужно
-                BASE_URL_UPDATE = "http://10.168.143.7:8100/prod"
+                BASE_URL_UPDATE = "http://10.168.143.7:8100/test"
                 BASE_URL_API = "https://gps-rs.hmmr.ru/api/"
                 ASSET_URL = "http://10.168.130.86:8800/api/"
             }
