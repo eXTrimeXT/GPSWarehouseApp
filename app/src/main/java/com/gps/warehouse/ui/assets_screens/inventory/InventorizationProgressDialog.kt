@@ -3,6 +3,7 @@ package com.gps.warehouse.ui.assets_screens.inventory
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,8 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
@@ -53,7 +56,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.gps.warehouse.data.remote.assets_dto.DepartmentItemDto
+import com.gps.warehouse.data.remote.assets_dto.InventorizationTaskParametersDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationTaskStatusDto
 import kotlin.collections.isNotEmpty
 import kotlin.collections.map
@@ -483,31 +489,153 @@ private fun ParamChips(
                 }
             }
 
-            if (shouldCollapse && !expanded) {
-                TextButton(
-                    onClick = { expanded = true },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                    modifier = Modifier.height(24.dp),
-                ) {
-                    Text(
-                        text = "+${items.size - maxVisible}",
-                        style = MaterialTheme.typography.labelSmall,
+            if (shouldCollapse) {
+                if (!expanded) {
+                    // +N — primary-фон, onPrimary-текст
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            } else if (shouldCollapse && expanded) {
-                TextButton(
-                    onClick = { expanded = false },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                    modifier = Modifier.height(24.dp),
-                ) {
-                    Text(
-                        text = "Свернуть",
-                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { expanded = true },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "+${items.size - maxVisible}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.Default.ExpandMore,
+                                contentDescription = "Показать все",
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    }
+                } else {
+                    // Свернуть — surfaceContainerHigh-фон, onSurfaceVariant-текст
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primary,
-                    )
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { expanded = false },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Default.ExpandLess,
+                                contentDescription = "Свернуть",
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Свернуть",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+
+@Preview
+@Composable
+fun InventorizationProgressDialogPreview(){
+    InventorizationProgressDialog(
+        taskStatus = InventorizationTaskStatusDto(
+            taskId = "ab0556bf-be2a-4db4-8494-ace0d219ad82",
+            employeeId = "0000015370",
+            status = "completed",
+            totalSessionsToCreate = 10,
+            createdSessionsCount = 5,
+            emptySessionsCount = 1,
+            progressPercent = 50,
+            createdSessionIds = listOf(572, 573, 574, 575, 576, 577, 578, 579, 580),
+            errorMessage = null,
+            parameters = InventorizationTaskParametersDto(
+                assetTypeIds = listOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+                departmentCodes = listOf("RU01050099", "RU01050020", "RU1111", "RU00001", "RU123124"),
+                departments = listOf(
+                    DepartmentItemDto(
+                        code = "RU01450099",
+                        name = "Департамент технического обслуживания об",
+                        shortname = "M&U",
+                        display = "M&U"
+                    ),
+                    DepartmentItemDto(
+                        code = "RU01450002",
+                        name = "Служба главного энергетика",
+                        shortname = "UTL",
+                        display = "UTL"
+                    ),
+                    DepartmentItemDto(
+                        code = "RU01450009",
+                        name = "Отдел по эксплуатации зданий и сооружений",
+                        shortname = "FAC",
+                        display = "FAC"
+                    ),
+                    DepartmentItemDto(
+                        code = "RU01550098",
+                        name = "Цех штамповки",
+                        shortname = "STAMP",
+                        display = "STAMP"
+                    ),
+                    DepartmentItemDto(
+                        code = "RU01150002",
+                        name = "Административный отдел",
+                        shortname = "GA",
+                        display = "GA"
+                    ),
+                    DepartmentItemDto(
+                        code = "RU01450004",
+                        name = "Отдел охраны труда и экологии",
+                        shortname = "HSE",
+                        display = "HSE"
+                    ),
+                    // Без справочника → shortname/name = null, показываем code
+                    DepartmentItemDto(
+                        code = "RU01450001",
+                        name = null,
+                        shortname = null,
+                        display = "RU01450001"
+                    ),
+                    DepartmentItemDto(
+                        code = "RU01250099",
+                        name = null,
+                        shortname = null,
+                        display = "RU01250099"
+                    ),
+                    DepartmentItemDto(
+                        code = "RU01400001",
+                        name = "Отдел обеспечения качества",
+                        shortname = "QA",
+                        display = "QA"
+                    ),
+                ),
+                materialClasses = emptyList(),
+                startDate = "2026-12-01T00:00:00",
+                endDate = "2026-12-31T00:00:00"
+            ),
+            createdAt = "2026-12-03T13:44:09.356213",
+            updatedAt = "2026-12-03T13:44:09.698288"
+        ),
+        onDismiss = {},
+        onRefresh = {},
+        onSessionClick = {}
+    )
 }

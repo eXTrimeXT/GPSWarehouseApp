@@ -128,12 +128,10 @@ private fun ExpandMoreChip(
  * Чип «Свернуть ▲» — surfaceContainerHigh.
  */
 @Composable
-private fun CollapseChip(
-    onClick: () -> Unit,
-) {
+private fun CollapseChip(onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
@@ -146,14 +144,14 @@ private fun CollapseChip(
                 Icons.Default.ExpandLess,
                 contentDescription = "Свернуть",
                 modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.width(4.dp))
             Text(
                 text = "Свернуть",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onPrimary,
             )
         }
     }
