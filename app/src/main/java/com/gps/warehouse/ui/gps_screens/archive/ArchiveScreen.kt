@@ -1,7 +1,6 @@
 package com.gps.warehouse.ui.gps_screens.archive
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -20,29 +19,26 @@ import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.OrderDto
 import com.gps.warehouse.data.remote.gps_dto.Rules
 import com.gps.warehouse.ui.components.ErrorStateView
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
 import com.gps.warehouse.ui.gps_screens.orders.OrderCard
 
-
-// Список доступных статусов для фильтрации (простой список пар)
 private val statusFilters = listOf(
-    "all" to Icons.AutoMirrored.Filled.List,    // Все
-    "done" to Icons.Default.CheckCircle,        // Подтвержден
-    "dispute" to Icons.Default.Error,           // Не подтвержден
+    "all" to Icons.AutoMirrored.Filled.List,
+    "done" to Icons.Default.CheckCircle,
+    "dispute" to Icons.Default.Error,
 )
+
 @Composable
 fun ArchiveScreen(
     navController: NavHostController,
     viewModel: MainViewModel
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    // ─── ИЗМЕНЕНИЕ: archiveState вместо uiState ───
+    val archiveState by viewModel.archiveState.collectAsState()
 
-    // Состояние для поиска
     var searchQuery by remember { mutableStateOf("") }
-
-    // Состояние для выбранного статуса фильтра (по умолчанию "all")
     var selectedStatus by remember { mutableStateOf("all") }
 
     LaunchedEffect(Unit) {
@@ -50,7 +46,7 @@ fun ArchiveScreen(
     }
 
     ArchiveContent(
-        uiState = uiState,
+        archiveState = archiveState,
         searchQuery = searchQuery,
         onSearchQueryChange = { searchQuery = it },
         selectedStatus = selectedStatus,
@@ -65,7 +61,8 @@ fun ArchiveScreen(
 
 @Composable
 fun ArchiveContent(
-    uiState: MainViewModel.UiState,
+    // ─── ИЗМЕНЕНИЕ: ArchiveState вместо UiState ───
+    archiveState: MainViewModel.ArchiveState,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     selectedStatus: String,
@@ -75,17 +72,14 @@ fun ArchiveContent(
     onRetryClick: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        // Заголовок с кнопкой назад
         MyCustomActionBar(onBackClick = onBackClick, text = "Архив заказов")
 
-        // Панель фильтров и поиска
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surfaceVariant,
             tonalElevation = 2.dp
         ) {
             Column(modifier = Modifier.padding(8.dp)) {
-                // Поле поиска
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
@@ -104,7 +98,6 @@ fun ArchiveContent(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Горизонтальный ряд иконок-фильтров
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -112,13 +105,8 @@ fun ArchiveContent(
                 ) {
                     statusFilters.forEach { (status, icon) ->
                         val isSelected = selectedStatus == status
-
-                        // Определяем цвет иконки
-                        val tint = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                        }
+                        val tint = if (isSelected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
 
                         IconButton(
                             onClick = { onStatusSelected(status) },
@@ -136,28 +124,22 @@ fun ArchiveContent(
             }
         }
 
-        when (uiState) {
-            is MainViewModel.UiState.Loading -> {
+        // ─── ИЗМЕНЕНИЕ: when (archiveState) ───
+        when (archiveState) {
+            is MainViewModel.ArchiveState.Loading,
+            is MainViewModel.ArchiveState.Idle -> {
                 SplashLoadingScreen()
             }
 
-            is MainViewModel.UiState.ArchiveLoaded -> {
-                // Выбираем только статус Done и Dispute, потому что они должны быть в архиве
-                val allOrders = uiState.orders.filter { order ->
-                    val onlyWorkStatus = (order.status == "done" || order.status == "dispute")
-                    onlyWorkStatus
+            is MainViewModel.ArchiveState.Loaded -> {
+                val allOrders = archiveState.orders.filter { order ->
+                    order.status == "done" || order.status == "dispute"
                 }
 
-                // Логика фильтрации
                 val filteredOrders = allOrders.filter { order ->
-                    // 1. Фильтрация по статусу
-                    val statusMatch = if (selectedStatus == "all") {
-                        true
-                    } else {
-                        order.status == selectedStatus
-                    }
+                    val statusMatch = if (selectedStatus == "all") true
+                    else order.status == selectedStatus
 
-                    // 2. Фильтрация по поиску (номер заказа или SAP)
                     val query = searchQuery.lowercase()
                     val searchMatch = query.isEmpty() ||
                             order.orderNumber.lowercase().contains(query) ||
@@ -166,21 +148,21 @@ fun ArchiveContent(
                 }
 
                 if (filteredOrders.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("Ничего не найдено")
                             if (allOrders.isNotEmpty()) {
                                 TextButton(onClick = {
                                     onSearchQueryChange("")
                                     onStatusSelected("all")
-                                }) {
-                                    Text("Сбросить фильтры")
-                                }
+                                }) { Text("Сбросить фильтры") }
                             }
                         }
                     }
-                }
-                else {
+                } else {
                     Text(
                         text = "Найдено: ${filteredOrders.size} из ${allOrders.size}",
                         style = MaterialTheme.typography.bodySmall,
@@ -202,22 +184,18 @@ fun ArchiveContent(
                 }
             }
 
-            is MainViewModel.UiState.Error -> {
+            is MainViewModel.ArchiveState.Error -> {
                 ErrorStateView(
-                    message = uiState.message,
+                    message = archiveState.message,
                     onRetry = onRetryClick,
                     modifier = Modifier.weight(1f)
                 )
-            }
-
-            else -> {
-                SplashLoadingScreen()
             }
         }
     }
 }
 
-// --- PREVIEWS ---
+// --- PREVIEW ---
 @Preview(showBackground = true, name = "Archive - Loaded")
 @Composable
 fun ArchivePreviewLoaded() {
@@ -272,7 +250,7 @@ fun ArchivePreviewLoaded() {
         )
     )
     ArchiveContent(
-        uiState = MainViewModel.UiState.ArchiveLoaded(fakeOrders),
+        archiveState = MainViewModel.ArchiveState.Loaded(fakeOrders),
         searchQuery = "",
         onSearchQueryChange = {},
         selectedStatus = "all",

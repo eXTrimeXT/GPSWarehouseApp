@@ -17,16 +17,15 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.MaterialDto
 import com.gps.warehouse.ui.components.ErrorStateView
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
 
-// Список доступных статусов для фильтрации (иконки)
 private val materialStatusFilters = listOf(
-    "all" to Icons.AutoMirrored.Filled.List,    // Все
-    "new" to Icons.Default.AddCircle,           // Новые
-    "done" to Icons.Default.CheckCircle,        // Подтвержденные
-    "dispute" to Icons.Default.Error            // Спорные/Ошибки
+    "all" to Icons.AutoMirrored.Filled.List,
+    "new" to Icons.Default.AddCircle,
+    "done" to Icons.Default.CheckCircle,
+    "dispute" to Icons.Default.Error
 )
 
 @Composable
@@ -35,20 +34,19 @@ fun OrderDetailsScreen(
     navController: NavHostController,
     viewModel: MainViewModel
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    // ─── ИЗМЕНЕНИЕ: orderMaterialsState вместо uiState ───
+    val orderMaterialsState by viewModel.orderMaterialsState.collectAsState()
 
-    // Состояния для поиска и фильтрации
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatus by remember { mutableStateOf("all") }
 
-    // Загружаем материалы заказа при открытии
     LaunchedEffect(orderNumber) {
         viewModel.loadMaterials(orderNumber)
     }
 
     OrderDetailsContent(
         orderNumber = orderNumber,
-        uiState = uiState,
+        orderMaterialsState = orderMaterialsState,
         searchQuery = searchQuery,
         onSearchQueryChange = { searchQuery = it },
         selectedStatus = selectedStatus,
@@ -61,7 +59,8 @@ fun OrderDetailsScreen(
 @Composable
 fun OrderDetailsContent(
     orderNumber: String,
-    uiState: MainViewModel.UiState,
+    // ─── ИЗМЕНЕНИЕ: OrderMaterialsState вместо UiState ───
+    orderMaterialsState: MainViewModel.OrderMaterialsState,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     selectedStatus: String,
@@ -72,14 +71,12 @@ fun OrderDetailsContent(
     Column(modifier = Modifier.fillMaxSize()) {
         MyCustomActionBar(onBackClick = onBackClick, text = "Просмотр: $orderNumber")
 
-        // Панель фильтров и поиска
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surfaceVariant,
             tonalElevation = 2.dp
         ) {
             Column(modifier = Modifier.padding(8.dp)) {
-                // Поле поиска
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
@@ -99,17 +96,17 @@ fun OrderDetailsContent(
             }
         }
 
-        when (uiState) {
-            is MainViewModel.UiState.Loading -> {
+        // ─── ИЗМЕНЕНИЕ: when (orderMaterialsState) ───
+        when (orderMaterialsState) {
+            is MainViewModel.OrderMaterialsState.Loading,
+            is MainViewModel.OrderMaterialsState.Idle -> {
                 SplashLoadingScreen()
             }
 
-            is MainViewModel.UiState.MaterialsLoaded -> {
-                val allMaterials = uiState.materials
+            is MainViewModel.OrderMaterialsState.Loaded -> {
+                val allMaterials = orderMaterialsState.materials
 
-                // Логика фильтрации
                 val filteredMaterials = allMaterials.filter { material ->
-                    // Фильтрация по поиску (артикул или имя)
                     val query = searchQuery.lowercase()
                     val searchMatch = query.isEmpty() ||
                             material.material.lowercase().contains(query) ||
@@ -119,17 +116,13 @@ fun OrderDetailsContent(
 
                 if (filteredMaterials.isEmpty()) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("Ничего не найдено")
                             if (allMaterials.isNotEmpty()) {
-                                TextButton(onClick = {
-                                    onSearchQueryChange("")
-                                }) {
+                                TextButton(onClick = { onSearchQueryChange("") }) {
                                     Text("Сбросить фильтры")
                                 }
                             }
@@ -150,21 +143,16 @@ fun OrderDetailsContent(
                         items(filteredMaterials) { material ->
                             MaterialDetailCard(material = material)
                         }
-
                     }
                 }
             }
 
-            is MainViewModel.UiState.Error -> {
+            is MainViewModel.OrderMaterialsState.Error -> {
                 ErrorStateView(
-                    message = uiState.message,
+                    message = orderMaterialsState.message,
                     onRetry = onRetryClick,
                     modifier = Modifier.weight(1f)
                 )
-            }
-
-            else -> {
-                SplashLoadingScreen()
             }
         }
     }
@@ -184,7 +172,6 @@ fun RowHeaderAndStatusMaterial(material: MaterialDto) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
-        // Блок статуса с иконкой и цветом
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.End
@@ -261,14 +248,14 @@ fun MaterialDetailCard(material: MaterialDto) {
     }
 }
 
-// ============= Preview =============
+// ============= PREVIEW =============
 @Preview(showBackground = true)
 @Composable
 fun PreviewOrderDetailsScreen() {
     OrderDetailsContent(
         orderNumber = "123",
-        uiState = MainViewModel.UiState.MaterialsLoaded(
-            listOf(
+        orderMaterialsState = MainViewModel.OrderMaterialsState.Loaded(
+            materials = listOf(
                 MaterialDto(
                     id = "123",
                     material = "mat 1",
@@ -292,8 +279,9 @@ fun PreviewOrderDetailsScreen() {
                     name = "Handle",
                     status = "dispute",
                     scannedCode = null
-                ),
-            )
+                )
+            ),
+            orderNumber = "123"
         ),
         searchQuery = "",
         onSearchQueryChange = {},
@@ -304,13 +292,12 @@ fun PreviewOrderDetailsScreen() {
     )
 }
 
-// ============= Preview =============
 @Preview(showBackground = true)
 @Composable
 fun PreviewOrderDetailsLoading() {
     OrderDetailsContent(
         orderNumber = "123",
-        uiState = MainViewModel.UiState.Loading,
+        orderMaterialsState = MainViewModel.OrderMaterialsState.Loading,
         searchQuery = "",
         onSearchQueryChange = {},
         selectedStatus = "all",

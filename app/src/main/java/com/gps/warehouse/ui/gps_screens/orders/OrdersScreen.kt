@@ -16,17 +16,15 @@ import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.OrderDto
 import com.gps.warehouse.data.remote.gps_dto.Rules
 import com.gps.warehouse.ui.components.ErrorStateView
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
-import kotlin.collections.filter
 
-// Список доступных статусов для фильтрации (простой список пар)
 private val statusFilters = listOf(
-    "all" to Icons.AutoMirrored.Filled.List,    // Все
-    "new" to Icons.Default.AddCircle,           // Новые
-    "sent" to Icons.Default.PresentToAll,       // Отправленные
-    "inway" to Icons.Default.AirportShuttle,    // В пути
+    "all" to Icons.AutoMirrored.Filled.List,
+    "new" to Icons.Default.AddCircle,
+    "sent" to Icons.Default.PresentToAll,
+    "inway" to Icons.Default.AirportShuttle,
 )
 
 @Composable
@@ -34,12 +32,10 @@ fun OrdersScreen(
     navController: NavHostController,
     viewModel: MainViewModel
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    // ─── ИЗМЕНЕНИЕ: ordersState вместо uiState ───
+    val ordersState by viewModel.ordersState.collectAsState()
 
-    // Состояние для поиска
     var searchQuery by remember { mutableStateOf("") }
-
-    // Состояние для выбранного статуса фильтра (по умолчанию "all")
     var selectedStatus by remember { mutableStateOf("all") }
 
     LaunchedEffect(Unit) {
@@ -47,7 +43,7 @@ fun OrdersScreen(
     }
 
     OrdersContent(
-        uiState = uiState,
+        ordersState = ordersState,
         searchQuery = searchQuery,
         onSearchQueryChange = { searchQuery = it },
         selectedStatus = selectedStatus,
@@ -62,7 +58,8 @@ fun OrdersScreen(
 
 @Composable
 fun OrdersContent(
-    uiState: MainViewModel.UiState,
+    // ─── ИЗМЕНЕНИЕ: OrdersState вместо UiState ───
+    ordersState: MainViewModel.OrdersState,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     selectedStatus: String,
@@ -74,14 +71,12 @@ fun OrdersContent(
     Column(modifier = Modifier.fillMaxSize()) {
         MyCustomActionBar(onBackClick = onBackClick, text = "Список заказов")
 
-        // Панель фильтров и поиска
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surfaceVariant,
             tonalElevation = 2.dp
         ) {
             Column(modifier = Modifier.padding(8.dp)) {
-                // Поле поиска
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
@@ -100,7 +95,6 @@ fun OrdersContent(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Горизонтальный ряд иконок-фильтров
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -108,8 +102,6 @@ fun OrdersContent(
                 ) {
                     statusFilters.forEach { (status, icon) ->
                         val isSelected = selectedStatus == status
-
-                        // Определяем цвет иконки
                         val tint = if (isSelected) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -132,29 +124,25 @@ fun OrdersContent(
             }
         }
 
-        when (uiState) {
-            is MainViewModel.UiState.Loading -> {
+        // ─── ИЗМЕНЕНИЕ: when (ordersState) ───
+        when (ordersState) {
+            is MainViewModel.OrdersState.Loading -> {
                 SplashLoadingScreen()
             }
 
-            is MainViewModel.UiState.OrdersLoaded -> {
-                // Убираем статус Done и Dispute, потому что они должны быть в архиве
-                val allOrders = uiState.orders.filter { order ->
-                    val onlyWorkStatus = !(order.status == "done" || order.status == "dispute")
-//                            && order.qty != null // также убираем заказы с количеством null
-                    onlyWorkStatus
+            is MainViewModel.OrdersState.Idle -> {
+                SplashLoadingScreen()
+            }
+
+            is MainViewModel.OrdersState.Loaded -> {
+                val allOrders = ordersState.orders.filter { order ->
+                    !(order.status == "done" || order.status == "dispute")
                 }
 
-                // Логика фильтрации
                 val filteredOrders = allOrders.filter { order ->
-                    // 1. Фильтрация по статусу
-                    val statusMatch = if (selectedStatus == "all") {
-                        true
-                    } else {
-                        order.status == selectedStatus
-                    }
+                    val statusMatch = if (selectedStatus == "all") true
+                    else order.status == selectedStatus
 
-                    // 2. Фильтрация по поиску (номер заказа или SAP)
                     val query = searchQuery.lowercase()
                     val searchMatch = query.isEmpty() ||
                             order.orderNumber.lowercase().contains(query) ||
@@ -163,7 +151,10 @@ fun OrdersContent(
                 }
 
                 if (filteredOrders.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("Ничего не найдено")
                             if (allOrders.isNotEmpty()) {
@@ -176,8 +167,7 @@ fun OrdersContent(
                             }
                         }
                     }
-                }
-                else {
+                } else {
                     Text(
                         text = "Найдено: ${filteredOrders.size} из ${allOrders.size}",
                         style = MaterialTheme.typography.bodySmall,
@@ -199,22 +189,18 @@ fun OrdersContent(
                 }
             }
 
-            is MainViewModel.UiState.Error -> {
+            is MainViewModel.OrdersState.Error -> {
                 ErrorStateView(
-                    message = uiState.message,
+                    message = ordersState.message,
                     onRetry = onRetryClick,
                     modifier = Modifier.weight(1f)
                 )
-            }
-
-            else -> {
-                SplashLoadingScreen()
             }
         }
     }
 }
 
-// --- PREVIEWS ---
+// --- PREVIEW ---
 @Preview(showBackground = true, name = "Orders - Loaded")
 @Composable
 fun OrdersPreviewLoaded() {
@@ -266,10 +252,10 @@ fun OrdersPreviewLoaded() {
             status = "done",
             qty = "5",
             rules = Rules(ps = "1", pda = "1")
-        ),
+        )
     )
     OrdersContent(
-        uiState = MainViewModel.UiState.OrdersLoaded(fakeOrders),
+        ordersState = MainViewModel.OrdersState.Loaded(fakeOrders),
         searchQuery = "",
         onSearchQueryChange = {},
         selectedStatus = "all",

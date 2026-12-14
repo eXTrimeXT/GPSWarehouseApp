@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
 
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material.icons.automirrored.filled.FactCheck
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.AssetDatePickerDialog
 import com.gps.warehouse.ui.components.CameraScannerDialog
 import com.gps.warehouse.ui.components.InfoRowWriteOffDate

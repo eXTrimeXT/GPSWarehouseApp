@@ -43,7 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.AppIconCow
 import com.gps.warehouse.ui.components.AppIconProd
 import com.gps.warehouse.ui.components.AppIconTest
@@ -70,14 +70,14 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit,
     viewModel: MainViewModel
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.loginState.collectAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    val isLoading = uiState is MainViewModel.UiState.Loading
-    val errorMessage = (uiState as? MainViewModel.UiState.Error)?.message
+    val isLoading = uiState is MainViewModel.LoginState.Loading
+    val errorMessage = (uiState as? MainViewModel.LoginState.Error)?.message
 
     LaunchedEffect(uiState) {
-        if (uiState is MainViewModel.UiState.LoggedIn) {
+        if (uiState is MainViewModel.LoginState.Success) {
             keyboardController?.hide()
             onLoginSuccess()
         }
@@ -91,7 +91,7 @@ fun LoginScreen(
             viewModel.login(username, password)
         },
         onClearError = {
-            viewModel.clearGlobalError()
+//            viewModel.clearGlobalError()
         }
     )
 }

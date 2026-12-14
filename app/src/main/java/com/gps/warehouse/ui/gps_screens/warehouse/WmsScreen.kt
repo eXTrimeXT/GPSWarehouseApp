@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.WarehousePermissionDto
 import com.gps.warehouse.data.remote.gps_dto.WmsItemDto
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.CameraScanButton
 import com.gps.warehouse.ui.components.CameraScannerDialog
 import com.gps.warehouse.ui.components.ErrorStateView
@@ -49,7 +49,7 @@ fun WmsScreen(
     mainViewModel: MainViewModel
 ) {
     val context = LocalContext.current
-    val uiState by mainViewModel.uiState.collectAsState()
+    val uiState by mainViewModel.wmsState.collectAsState()
     val availableWarehouses by mainViewModel.availableWarehouses.collectAsState()
     val isLoadingMore by mainViewModel.isLoadingMore.collectAsState()
     val hasMore by mainViewModel.hasMoreWms.collectAsState()
@@ -77,7 +77,7 @@ fun WmsScreen(
 
     fun processScannedData(scannedData: String){
         Log.d(TAG, "LE materialCode")
-//        if (scannedData.isEmpty()) return
+        if (scannedData.isEmpty()) return
         val parsedData: ScannedData? = BarcodeParser.parse(scannedData)
         val materialCode = parsedData?.material ?: scannedData.trim()
         lastScannedCode = materialCode
@@ -96,11 +96,11 @@ fun WmsScreen(
     }
 
     // После сканирования — навигируем, если нашли
-    LaunchedEffect(uiState) {
+    LaunchedEffect(uiState, lastScannedCode) {
         val code = lastScannedCode ?: return@LaunchedEffect
-        if (uiState !is MainViewModel.UiState.WmsLoaded) return@LaunchedEffect
+        if (uiState !is MainViewModel.WmsState.Loaded) return@LaunchedEffect
 
-        val foundItem = (uiState as MainViewModel.UiState.WmsLoaded).items.find {
+        val foundItem = (uiState as MainViewModel.WmsState.Loaded).items.find {
             it.material.equals(code, ignoreCase = true)
         }
         if (foundItem != null) {
@@ -170,7 +170,7 @@ fun WmsScreen(
 // ====================== CONTENT ======================
 @Composable
 fun WmsContent(
-    uiState: MainViewModel.UiState,
+    uiState: MainViewModel.WmsState,
     cameraScanEnabled: Boolean,
     onCameraScanClick: () -> Unit,
     searchQuery: String,
@@ -263,11 +263,11 @@ fun WmsContent(
         }
 
         when (uiState) {
-            is MainViewModel.UiState.Loading -> {
+            is MainViewModel.WmsState.Loading -> {
                 SplashLoadingScreen()
             }
 
-            is MainViewModel.UiState.WmsLoaded -> {
+            is MainViewModel.WmsState.Loaded -> {
                 val allItems = uiState.items
                 val lazyListState = rememberLazyListState()
 
@@ -368,7 +368,7 @@ fun WmsContent(
                 }
             }
 
-            is MainViewModel.UiState.Error -> {
+            is MainViewModel.WmsState.Error -> {
                 ErrorStateView(
                     message = uiState.message,
                     onRetry = onRetryClick,
@@ -376,131 +376,12 @@ fun WmsContent(
                 )
             }
 
-            else -> Unit
+            else -> SplashLoadingScreen()
         }
     }
 }
 
 // ====================== КАРТОЧКА ======================
-//@Composable
-//fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
-//    OutlinedCard(
-//        onClick = onClick,
-//        modifier = Modifier.fillMaxWidth(),
-//        shape = RoundedCornerShape(12.dp),
-//        colors = CardDefaults.outlinedCardColors(
-//            containerColor = MaterialTheme.colorScheme.surface
-//        ),
-//        border = CardDefaults.outlinedCardBorder().copy(width = 1.dp)
-//    ) {
-//        Column(modifier = Modifier.padding(14.dp)) {
-//            Row(
-//                modifier = Modifier.fillMaxWidth(),
-//                horizontalArrangement = Arrangement.SpaceBetween,
-//                verticalAlignment = Alignment.Top
-//            ) {
-//                Text(
-//                    text = item.material ?: "Не указан",
-//                    style = MaterialTheme.typography.titleMedium,
-//                    fontWeight = FontWeight.SemiBold,
-//                    color = MaterialTheme.colorScheme.primary,
-//                    modifier = Modifier
-//                        .weight(1f)
-//                        .padding(end = 8.dp),
-//                    maxLines = 1,
-//                    overflow = TextOverflow.Ellipsis
-//                )
-//                Row(
-//                    verticalAlignment = Alignment.CenterVertically,
-//                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-//                ) {
-//                    Surface(
-//                        shape = RoundedCornerShape(16.dp),
-//                        color = MaterialTheme.colorScheme.primaryContainer
-//                    ) {
-//                        Text(
-//                            text = "${item.qty.toInt()} шт.",
-//                            style = MaterialTheme.typography.labelMedium,
-//                            fontWeight = FontWeight.Medium,
-//                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-//                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-//                        )
-//                    }
-//                    if (item.sapA == 1) SapBadge()
-//                }
-//            }
-//
-//            Spacer(modifier = Modifier.height(10.dp))
-//            HorizontalDivider(
-//                thickness = 1.dp,
-//                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-//            )
-//            Spacer(modifier = Modifier.height(10.dp))
-//
-//            Text(
-//                text = item.name.ifBlank { "Без названия" },
-//                style = MaterialTheme.typography.bodyMedium,
-//                color = MaterialTheme.colorScheme.onSurface,
-//                maxLines = 2,
-//                overflow = TextOverflow.Ellipsis
-//            )
-//
-//            Spacer(modifier = Modifier.height(10.dp))
-//
-//            Row(
-//                modifier = Modifier.fillMaxWidth(),
-//                horizontalArrangement = Arrangement.SpaceBetween,
-//                verticalAlignment = Alignment.CenterVertically
-//            ) {
-//                Row(verticalAlignment = Alignment.CenterVertically) {
-//                    Icon(
-//                        Icons.Outlined.Warehouse,
-//                        "Склад",
-//                        modifier = Modifier.size(16.dp),
-//                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-//                    )
-//                    Spacer(modifier = Modifier.width(6.dp))
-//                    Text(
-////                        text = item.storage.ifBlank { "—" },
-//                        text = if (item.storage.isNullOrBlank()) "—" else item.storage,
-//                        style = MaterialTheme.typography.labelSmall,
-//                        color = MaterialTheme.colorScheme.onSurfaceVariant
-//                    )
-//                }
-//                FlowRow(
-//                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-//                    verticalArrangement = Arrangement.spacedBy(6.dp)
-//                ) {
-//                    Icon(
-//                        Icons.Outlined.LocationOn,
-//                        "Позиция",
-//                        modifier = Modifier.size(16.dp),
-//                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-//                    )
-//
-//                    val positionsToShow = item.position
-//
-//                    if (positionsToShow.isEmpty()) {
-//                        Text("Не выбрано", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
-//                    } else {
-//                        positionsToShow.forEach { pos ->
-//                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-//                                Text(
-//                                    text = pos,
-//                                    style = MaterialTheme.typography.labelMedium,
-//                                    fontWeight = FontWeight.SemiBold,
-//                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-//                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-//                                )
-//                            }
-//                        }
-//                    }
-//                }
-//            }
-//        }
-//    }
-//}
-
 @Composable
 fun WmsItemCard(item: WmsItemDto, onClick: () -> Unit) {
     OutlinedCard(
@@ -647,7 +528,7 @@ fun WmsPreviewLoaded() {
     MaterialTheme {
         Surface {
             WmsContent(
-                uiState = MainViewModel.UiState.WmsLoaded(fakeItems),
+                uiState = MainViewModel.WmsState.Loaded(fakeItems),
                 cameraScanEnabled = true,
                 onCameraScanClick = {},
                 searchQuery = "",
@@ -682,7 +563,7 @@ fun WmsPreviewError() {
     MaterialTheme {
         Surface {
             WmsContent(
-                uiState = MainViewModel.UiState.Error("Error"),
+                uiState = MainViewModel.WmsState.Error("Error"),
                 cameraScanEnabled = true,
                 onCameraScanClick = {},
                 searchQuery = "",
@@ -716,7 +597,7 @@ fun WmsPreviewLoading() {
     MaterialTheme {
         Surface {
             WmsContent(
-                uiState = MainViewModel.UiState.Loading,
+                uiState = MainViewModel.WmsState.Loading,
                 cameraScanEnabled = true,
                 onCameraScanClick = {},
                 searchQuery = "",

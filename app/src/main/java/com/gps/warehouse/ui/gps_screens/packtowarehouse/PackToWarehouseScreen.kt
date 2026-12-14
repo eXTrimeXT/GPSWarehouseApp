@@ -21,10 +21,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
-import com.gps.warehouse.ui.components.ErrorStateView
-import com.gps.warehouse.ui.MainViewModel
-import com.gps.warehouse.ui.components.CameraScanButton
 import com.gps.warehouse.ui.components.CameraScannerDialog
+import com.gps.warehouse.ui.components.ErrorStateView
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
 import com.gps.warehouse.utils.BarcodeParser
@@ -35,12 +34,13 @@ fun PackToWarehouseScreen(
     navController: NavHostController,
     viewModel: MainViewModel
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    // ─── ИЗМЕНЕНИЕ: новое состояние ───
+    val packToWarehouseState by viewModel.packToWarehouseState.collectAsState()
+
     val context = LocalContext.current
 
     // Подписываемся на настройку
     val cameraScanEnabled by viewModel.cameraScanEnabled.collectAsState()
-    // Флаг показа диалога камеры
     var showCameraDialog by remember { mutableStateOf(false) }
 
     // Состояния полей
@@ -63,16 +63,14 @@ fun PackToWarehouseScreen(
         }
     }
 
-    fun processScannedData(scannedData: String){
+    fun processScannedData(scannedData: String) {
         if (scannedData.isNotEmpty()) {
             handleScanForPacking(
                 scannedData = scannedData,
                 onParsed = { mat, code, qty ->
-                    // Принудительно не читаем штрихкод
-                    if (code.isEmpty()){
+                    if (code.isEmpty()) {
                         Toast.makeText(context, "Необходимо сканировать QR-код!", Toast.LENGTH_SHORT).show()
                     }
-                    // Нам необходим код материала, поэтому проверяем оба значения
                     if (mat.isNotEmpty() && code.isNotEmpty()) {
                         materialArticle = mat
                         uniqueCode = code
@@ -97,12 +95,12 @@ fun PackToWarehouseScreen(
             onDismiss = { showCameraDialog = false },
             onBarcodeDetected = { scannedCode ->
                 processScannedData(scannedCode)
-                // Диалог закроется автоматически через onDismiss
                 showCameraDialog = false
             }
         )
     }
 
+    // ─── ИЗМЕНЕНИЕ: packToWarehouseState вместо uiState ───
     PackToWarehouseContent(
         materialArticle = materialArticle,
         cameraScanEnabled = cameraScanEnabled,
@@ -112,7 +110,7 @@ fun PackToWarehouseScreen(
         onQuantityChange = { quantity = it },
         uniqueCode = uniqueCode,
         onCodeChange = { uniqueCode = it },
-        uiState = uiState,
+        packToWarehouseState = packToWarehouseState,
         onPackClick = {
             if (materialArticle.isBlank()) {
                 Toast.makeText(context, "Введите артикул", Toast.LENGTH_SHORT).show()
@@ -123,13 +121,11 @@ fun PackToWarehouseScreen(
                 Toast.makeText(context, "Введите корректное количество", Toast.LENGTH_SHORT).show()
                 return@PackToWarehouseContent
             }
-            // Примечание: убедитесь, что в ViewModel есть метод packMaterialToWarehouse
-            // Если нет, используйте существующий packMaterial
-            viewModel.packMaterial(materialArticle, qtyInt, uniqueCode.ifBlank { "MANUAL_${System.currentTimeMillis()}" })
-
-            // Очистка после успешной отправки (опционально, можно делать в onSuccess в VM)
-            // Но так как мы не знаем об успехе здесь, лучше очищать поля вручную или по событию из VM
-            // Для примера оставим как есть, или добавим сброс при успехе в UIState
+            viewModel.packMaterial(
+                materialArticle,
+                qtyInt,
+                uniqueCode.ifBlank { "MANUAL_${System.currentTimeMillis()}" }
+            )
         },
         onBackClick = { navController.popBackStack() },
         onClearClick = {
@@ -141,7 +137,8 @@ fun PackToWarehouseScreen(
             materialArticle = ""
             quantity = ""
             uniqueCode = ""
-            viewModel.resetStateToIdle()
+            // ─── ИЗМЕНЕНИЕ: сброс через enterPackToWarehouseScreen ───
+            viewModel.enterPackToWarehouseScreen()
         }
     )
 }
@@ -154,7 +151,6 @@ private fun handleScanForPacking(
     val parsedData = BarcodeParser.parse(scannedData)
 
     if (parsedData != null) {
-        // Передаем материал и код в коллбэк
         onParsed(parsedData.material, parsedData.code, parsedData.qty)
     } else {
         onError("Неверный формат штрихкода")
@@ -171,13 +167,13 @@ fun PackToWarehouseContent(
     onQuantityChange: (String) -> Unit,
     uniqueCode: String,
     onCodeChange: (String) -> Unit,
-    uiState: MainViewModel.UiState,
+    // ─── ИЗМЕНЕНИЕ: PackToWarehouseState вместо UiState ───
+    packToWarehouseState: MainViewModel.PackToWarehouseState,
     onPackClick: () -> Unit,
     onBackClick: () -> Unit,
     onClearClick: () -> Unit,
     onRetryClick: () -> Unit
 ) {
-    // Создаем FocusRequester для поля количества
     val quantityFocusRequester = remember { FocusRequester() }
 
     var qtyFieldValue by remember {
@@ -198,6 +194,7 @@ fun PackToWarehouseContent(
             selection = TextRange(quantity.length)
         )
     }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -212,11 +209,14 @@ fun PackToWarehouseContent(
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             ) {
-                when (uiState) {
-                    is MainViewModel.UiState.Packed -> {
+                // ─── ИЗМЕНЕНИЕ: when (packToWarehouseState) ───
+                when (packToWarehouseState) {
+                    is MainViewModel.PackToWarehouseState.Success -> {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer
+                            )
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Text(
@@ -225,35 +225,37 @@ fun PackToWarehouseContent(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    uiState.message,
+                                    packToWarehouseState.message,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
-                        // Автоматическая очистка после успеха (опционально)
-                        LaunchedEffect(uiState) {
-                            // Можно добавить задержку и очистку
+                        // Автоматическая очистка после успеха
+                        LaunchedEffect(packToWarehouseState) {
                             onClearClick()
                         }
                     }
 
-                    is MainViewModel.UiState.Error -> {
-                        ErrorStateView(
-                            message = uiState.message,
-                            modifier = Modifier,
-//                            onRetry = { onRetryClick() }
-                        )
-
+                    is MainViewModel.PackToWarehouseState.Loading -> {
+                        SplashLoadingScreen()
                     }
 
-                    is MainViewModel.UiState.PackToWarehouseIdle -> {
+                    is MainViewModel.PackToWarehouseState.Error -> {
+                        ErrorStateView(
+                            message = packToWarehouseState.message,
+                            onRetry = onRetryClick,
+                            modifier = Modifier
+                        )
+                    }
+
+                    is MainViewModel.PackToWarehouseState.Idle -> {
                         OutlinedTextField(
                             value = materialArticle,
                             onValueChange = onMaterialChange,
                             label = { Text("Артикул материала") },
                             modifier = Modifier.fillMaxWidth(),
                             trailingIcon = {
-                                IconButton(onClick = onCameraScanClick){
+                                IconButton(onClick = onCameraScanClick) {
                                     Icon(
                                         Icons.Default.QrCodeScanner,
                                         contentDescription = "Сканировать"
@@ -267,13 +269,11 @@ fun PackToWarehouseContent(
                         OutlinedTextField(
                             value = qtyFieldValue,
                             onValueChange = { newValue ->
-                                // Разрешаем ввод только цифр и ограничиваем длину до 3 знаков
                                 if (newValue.text.all { it.isDigit() } && newValue.text.length <= 3) {
                                     val updatedValue = newValue.copy(
                                         selection = TextRange(newValue.text.length)
                                     )
                                     qtyFieldValue = updatedValue
-                                    // передаем новое значение наверх в ViewModel
                                     onQuantityChange(updatedValue.text)
                                 }
                             },
@@ -290,7 +290,7 @@ fun PackToWarehouseContent(
                             onValueChange = onCodeChange,
                             label = { Text("Уникальный код упаковки") },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = false // Код обычно приходит со сканера или генерируется
+                            enabled = false
                         )
                         Spacer(modifier = Modifier.height(24.dp))
 
@@ -303,25 +303,18 @@ fun PackToWarehouseContent(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        OutlinedButton(onClick = onClearClick, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = onClearClick,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text("Очистить")
                         }
                     }
-
-                    else -> { SplashLoadingScreen() }
                 }
             }
         }
-
-        // Плавающая кнопка сканирования (только если включено в настройках)
-//        CameraScanButton(
-//            onClick = onCameraScanClick,
-//            cameraScanEnabled = cameraScanEnabled,
-//            modifier = Modifier.align(Alignment.BottomEnd)
-//        )
     }
 }
-
 
 // ====================== ПРЕВЬЮ ======================
 @Preview(showBackground = true, name = "Pack To Warehouse - Success")
@@ -338,7 +331,9 @@ fun PackToWarehousePreviewSuccess() {
                 onQuantityChange = {},
                 uniqueCode = "BOX-998877",
                 onCodeChange = {},
-                uiState = MainViewModel.UiState.Packed("Материал успешно упакован на склад"),
+                packToWarehouseState = MainViewModel.PackToWarehouseState.Success(
+                    "Материал успешно упакован на склад"
+                ),
                 onPackClick = {},
                 onBackClick = {},
                 onClearClick = {},
@@ -362,7 +357,7 @@ fun PackToWarehousePreviewError() {
                 onQuantityChange = {},
                 uniqueCode = "BOX-998877",
                 onCodeChange = {},
-                uiState = MainViewModel.UiState.PackToWarehouseIdle(),
+                packToWarehouseState = MainViewModel.PackToWarehouseState.Idle,
                 onPackClick = {},
                 onBackClick = {},
                 onClearClick = {},

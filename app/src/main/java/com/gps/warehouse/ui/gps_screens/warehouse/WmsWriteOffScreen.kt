@@ -27,7 +27,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.WmsWriteOffItem
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.CameraScanButton
 import com.gps.warehouse.ui.components.CameraScannerDialog
 import com.gps.warehouse.ui.components.CustomVerticalScrollbar
@@ -51,7 +51,7 @@ fun WmsWriteOffScreen(
 ) {
     val TAG = "WmsWriteOffScreen"
     var writeOffItems by remember { mutableStateOf<List<WmsWriteOffItem>>(emptyList()) }
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.wmsWriteOffState.collectAsState()
     val context = LocalContext.current
 
     // Подписываемся на настройку
@@ -224,8 +224,8 @@ fun WmsWriteOffScreen(
     }
 
     // === ДИАЛОГ УСПЕХА СПИСАНИЯ ===
-    if (uiState is MainViewModel.UiState.WmsWriteOffSuccess) {
-        val successState = uiState as MainViewModel.UiState.WmsWriteOffSuccess
+    if (uiState is MainViewModel.WmsWriteOffState.Success) {
+        val successState = uiState as MainViewModel.WmsWriteOffState.Success
         AlertDialog(
             onDismissRequest = { },
             icon = {
@@ -304,7 +304,7 @@ fun WmsWriteOffScreenContent(
     onEditClick: (Int) -> Unit,
     onRemoveItem: (Int) -> Unit,
     onAddManualClick: () -> Unit,
-    uiState: MainViewModel.UiState,
+    uiState: MainViewModel.WmsWriteOffState,
     onWriteOffClick: () -> Unit,
     onRetryClick: () -> Unit,
     onBackClick: () -> Unit
@@ -325,9 +325,9 @@ fun WmsWriteOffScreenContent(
                 }
             )
 
-            if (uiState !is MainViewModel.UiState.WmsWriteOffSuccess &&
-                uiState !is MainViewModel.UiState.Loading &&
-                uiState !is MainViewModel.UiState.Error
+            if (uiState !is MainViewModel.WmsWriteOffState.Success &&
+                uiState !is MainViewModel.WmsWriteOffState.Loading &&
+                uiState !is MainViewModel.WmsWriteOffState.Error
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Button(
@@ -342,10 +342,10 @@ fun WmsWriteOffScreenContent(
             }
 
             when (uiState) {
-                is MainViewModel.UiState.Loading -> {
+                is MainViewModel.WmsWriteOffState.Loading -> {
                     SplashLoadingScreen()
                 }
-                is MainViewModel.UiState.Error -> ErrorStateView(
+                is MainViewModel.WmsWriteOffState.Error -> ErrorStateView(
                     message = uiState.message,
                     onRetry = onRetryClick,
                     modifier = Modifier.weight(1f)
@@ -705,7 +705,7 @@ fun WmsWriteOffPreviewEmpty() {
                 onEditClick = {},
                 onRemoveItem = {},
                 onAddManualClick = {},
-                uiState = MainViewModel.UiState.Idle,
+                uiState = MainViewModel.WmsWriteOffState.Idle,
                 onWriteOffClick = {},
                 onRetryClick = {},
                 onBackClick = {}
@@ -730,7 +730,7 @@ fun WmsWriteOffPreviewItems() {
                 onEditClick = {},
                 onRemoveItem = {},
                 onAddManualClick = {},
-                uiState = MainViewModel.UiState.Idle,
+                uiState = MainViewModel.WmsWriteOffState.Idle,
                 onWriteOffClick = {},
                 onRetryClick = {},
                 onBackClick = {}

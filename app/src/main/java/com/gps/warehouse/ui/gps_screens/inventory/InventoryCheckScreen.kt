@@ -1,7 +1,6 @@
 package com.gps.warehouse.ui.gps_screens.inventory
 
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.InventoryMaterialDto
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.CameraScanButton
 import com.gps.warehouse.ui.components.CameraScannerDialog
 import com.gps.warehouse.ui.components.ErrorStateView
@@ -52,12 +51,13 @@ fun InventoryCheckScreen(
     navController: NavHostController,
     mainViewModel: MainViewModel
 ) {
-    val uiState by mainViewModel.uiState.collectAsState()
+    // inventoryMaterialsState вместо uiState
+    val inventoryMaterialsState by mainViewModel.inventoryMaterialsState.collectAsState()
+    val inventoryFinishState by mainViewModel.inventoryFinishState.collectAsState()
+
     val context = LocalContext.current
     val scannerManager = remember { ScannerManager(context) }
-    // Получаем FocusManager для управления клавиатурой
     val focusManager = LocalFocusManager.current
-    // Создаём FocusRequester для инлайн-поля
     val quantityFocusRequester = remember { FocusRequester() }
 
     val cameraScanEnabled by mainViewModel.cameraScanEnabled.collectAsState()
@@ -68,7 +68,7 @@ fun InventoryCheckScreen(
     var showFinishConfirmDialog by remember { mutableStateOf(false) }
     val isOrderActive = mainViewModel.isInventoryActive
 
-    fun processScannedData(scannedData: String){
+    fun processScannedData(scannedData: String) {
         if (scannedData.isNotEmpty()) {
             if (!isOrderActive) {
                 Toast.makeText(context, "Инвентаризация завершена. Изменения невозможны.", Toast.LENGTH_SHORT).show()
@@ -76,7 +76,7 @@ fun InventoryCheckScreen(
             }
             handleInventoryScan(
                 scannedData = scannedData,
-                uiState = uiState,
+                inventoryMaterialsState = inventoryMaterialsState,
                 onMaterialFound = { material ->
                     selectedMaterial = material
                     inputQty = ""
@@ -105,7 +105,7 @@ fun InventoryCheckScreen(
 
     LaunchedEffect(selectedMaterial) {
         if (selectedMaterial != null) {
-            kotlinx.coroutines.delay(50) // Небольшая задержка для надёжности
+            kotlinx.coroutines.delay(50)
             quantityFocusRequester.requestFocus()
         }
     }
@@ -118,12 +118,17 @@ fun InventoryCheckScreen(
             title = { Text("Завершить инвентаризацию?") },
             text = { Text("Вы уверены, что хотите завершить инвентаризацию заказа $orderNumber?") },
             confirmButton = {
-                Button(onClick = { mainViewModel.finishInventoryOrder(orderNumber); showFinishConfirmDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
-                    Text("Завершить")
-                }
+                Button(
+                    onClick = {
+                        mainViewModel.finishInventoryOrder(orderNumber)
+                        showFinishConfirmDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) { Text("Завершить") }
             },
-            dismissButton = { TextButton(onClick = { showFinishConfirmDialog = false }) { Text("Отмена") } }
+            dismissButton = {
+                TextButton(onClick = { showFinishConfirmDialog = false }) { Text("Отмена") }
+            }
         )
     }
 
@@ -138,23 +143,22 @@ fun InventoryCheckScreen(
         )
     }
 
+    // ─── ИЗМЕНЕНИЕ: два StateFlow вместо uiState ───
     InventoryCheckContent(
         orderNumber = orderNumber,
-        uiState = uiState,
+        inventoryMaterialsState = inventoryMaterialsState,
+        inventoryFinishState = inventoryFinishState,
         cameraScanEnabled = cameraScanEnabled,
         onCameraScanClick = { showCameraDialog = true },
         isOrderActive = isOrderActive,
         selectedMaterial = selectedMaterial,
         inputQty = inputQty,
         onQtyChange = { inputQty = it },
-        // ЛОГИКА Toggle: клик по выбранному → deselect + скрыть клавиатуру
         onMaterialSelect = { material ->
             if (selectedMaterial?.material == material.material) {
-                // Уже выбран → снимаем выделение и скрываем клавиатуру
                 selectedMaterial = null
                 focusManager.clearFocus()
             } else {
-                // Новый выбор
                 selectedMaterial = material
                 inputQty = ""
             }
@@ -165,8 +169,8 @@ fun InventoryCheckScreen(
                 val qty = inputQty.toIntOrNull() ?: 0
                 if (qty >= 0) {
                     mainViewModel.checkInventoryMaterial(material = mat.material, order = orderNumber, qty = qty)
-                    selectedMaterial = null // Сброс после отправки
-                    focusManager.clearFocus() // Скрыть клавиатуру после успешной отправки
+                    selectedMaterial = null
+                    focusManager.clearFocus()
                 } else {
                     Toast.makeText(context, "Количество не может быть меньше 0", Toast.LENGTH_SHORT).show()
                 }
@@ -183,15 +187,14 @@ fun InventoryCheckScreen(
 
 private fun handleInventoryScan(
     scannedData: String,
-    uiState: MainViewModel.UiState,
+    inventoryMaterialsState: MainViewModel.InventoryMaterialsState,
     onMaterialFound: (InventoryMaterialDto) -> Unit,
     onError: (String) -> Unit
 ) {
-    // Попытка парсинга JSON из Base64 (если используется сложный QR)
-    val materialArticle = BarcodeParser.parse(scannedData)?.material  ?: scannedData
+    val materialArticle = BarcodeParser.parse(scannedData)?.material ?: scannedData
 
-    if (uiState is MainViewModel.UiState.InventoryMaterialsLoaded) {
-        val materials = uiState.materials
+    if (inventoryMaterialsState is MainViewModel.InventoryMaterialsState.Loaded) {
+        val materials = inventoryMaterialsState.materials
         val foundMaterial = materials.find { it.material == materialArticle }
 
         if (foundMaterial != null) {
@@ -204,11 +207,12 @@ private fun handleInventoryScan(
     }
 }
 
-
 @Composable
 fun InventoryCheckContent(
     orderNumber: String,
-    uiState: MainViewModel.UiState,
+    // ─── ИЗМЕНЕНИЕ: InventoryMaterialsState + InventoryFinishState ───
+    inventoryMaterialsState: MainViewModel.InventoryMaterialsState,
+    inventoryFinishState: MainViewModel.InventoryFinishState,
     cameraScanEnabled: Boolean,
     onCameraScanClick: () -> Unit,
     isOrderActive: Boolean,
@@ -223,15 +227,17 @@ fun InventoryCheckContent(
     onRetryClick: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
-
         var searchQuery by remember { mutableStateOf("") }
         val listState = rememberLazyListState()
 
         // Автопрокрутка к выбранному материалу
         LaunchedEffect(selectedMaterial) {
-            if (selectedMaterial != null && uiState is MainViewModel.UiState.InventoryMaterialsLoaded) {
-                val index =
-                    uiState.materials.indexOfFirst { it.material == selectedMaterial.material }
+            if (selectedMaterial != null &&
+                inventoryMaterialsState is MainViewModel.InventoryMaterialsState.Loaded
+            ) {
+                val index = inventoryMaterialsState.materials.indexOfFirst {
+                    it.material == selectedMaterial.material
+                }
                 if (index != -1) {
                     listState.animateScrollToItem(index)
                 }
@@ -239,8 +245,6 @@ fun InventoryCheckContent(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-
-            // ActionBar
             MyCustomActionBar(
                 onBackClick = onBackClick,
                 text = "Сверка: $orderNumber",
@@ -257,7 +261,6 @@ fun InventoryCheckContent(
                 } else null
             )
 
-            // Поиск
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -275,19 +278,14 @@ fun InventoryCheckContent(
                             }
                         }
                     } else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(8.dp),
                     singleLine = true
                 )
             }
 
-            // Статус заказа (если завершён)
             if (!isOrderActive) {
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(8.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Text(
@@ -300,14 +298,15 @@ fun InventoryCheckContent(
                 }
             }
 
-            // Список материалов
-            when (uiState) {
-                is MainViewModel.UiState.Loading -> {
+            // ─── ИЗМЕНЕНИЕ: when (inventoryMaterialsState) ───
+            when (inventoryMaterialsState) {
+                is MainViewModel.InventoryMaterialsState.Loading,
+                is MainViewModel.InventoryMaterialsState.Idle -> {
                     SplashLoadingScreen()
                 }
 
-                is MainViewModel.UiState.InventoryMaterialsLoaded -> {
-                    val allMaterials = uiState.materials
+                is MainViewModel.InventoryMaterialsState.Loaded -> {
+                    val allMaterials = inventoryMaterialsState.materials
                     val filteredMaterials = if (searchQuery.isBlank()) {
                         allMaterials
                     } else {
@@ -320,17 +319,13 @@ fun InventoryCheckContent(
 
                     if (filteredMaterials.isEmpty()) {
                         Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(if (allMaterials.isEmpty()) "Нет материалов" else "Ничего не найдено")
                                 if (allMaterials.isNotEmpty() && searchQuery.isNotEmpty()) {
-                                    TextButton(onClick = {
-                                        searchQuery = ""
-                                    }) { Text("Сбросить поиск") }
+                                    TextButton(onClick = { searchQuery = "" }) { Text("Сбросить поиск") }
                                 }
                             }
                         }
@@ -362,47 +357,41 @@ fun InventoryCheckContent(
                     }
                 }
 
-                is MainViewModel.UiState.InventoryFinished -> {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                null,
-                                tint = Color(0, 150, 0, 170),
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                "Инвентаризация завершена!",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Color(0, 150, 0, 170)
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Button(onClick = onRetryClick) { Text("Обновить") }
-                        }
-                    }
-                }
-
-                is MainViewModel.UiState.Error -> {
+                is MainViewModel.InventoryMaterialsState.Error -> {
                     ErrorStateView(
-                        message = uiState.message,
+                        message = inventoryMaterialsState.message,
                         onRetry = onRetryClick,
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
 
-                else -> {
-                    SplashLoadingScreen()
+            // ─── ИЗМЕНЕНИЕ: показываем успех завершения поверх, если пришёл ───
+            if (inventoryFinishState is MainViewModel.InventoryFinishState.Success) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Default.CheckCircle,
+                            null,
+                            tint = Color(0, 150, 0, 170),
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            "Инвентаризация завершена!",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color(0, 150, 0, 170)
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = onRetryClick) { Text("Обновить") }
+                    }
                 }
             }
         }
 
-        // Плавающая кнопка сканирования (если включено в настройках и инвентаризация активна)
         if (isOrderActive) {
             CameraScanButton(
                 onClick = onCameraScanClick,
@@ -424,30 +413,18 @@ fun InventoryMaterialCard(
     focusRequester: FocusRequester? = null,
     isLoading: Boolean = false
 ) {
-    // Логика цветов
     val plan = material.count.toIntOrNull() ?: 0
     val fact = material.countFact.toIntOrNull() ?: 0
     val isComplete = plan >= 0 && plan == fact
 
-    // Локальный TextFieldValue для управления курсором
     var textFieldValue by remember(inputQty) {
-        mutableStateOf(
-            TextFieldValue(
-                text = inputQty,
-                selection = TextRange(inputQty.length) // Курсор в конце
-            )
-        )
+        mutableStateOf(TextFieldValue(text = inputQty, selection = TextRange(inputQty.length)))
     }
 
-    // Синхронизация: внешний inputQty → локальный textFieldValue
     LaunchedEffect(inputQty) {
-        textFieldValue = TextFieldValue(
-            text = inputQty,
-            selection = TextRange(inputQty.length)
-        )
+        textFieldValue = TextFieldValue(text = inputQty, selection = TextRange(inputQty.length))
     }
 
-    // Цвет фона карточки
     val containerColor = when {
         material.isJustChecked -> Color.Green.copy(alpha = 0.2f)
         material.hasError -> Color.Red.copy(alpha = 0.2f)
@@ -456,14 +433,11 @@ fun InventoryMaterialCard(
     }
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Заголовок + статус
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Артикул: ${material.material}",
@@ -489,15 +463,11 @@ fun InventoryMaterialCard(
             }
 
             if (material.name != null) {
-                Text(
-                    "Наименование: ${material.name}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Text("Наименование: ${material.name}", style = MaterialTheme.typography.bodyMedium)
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // План / Факт строка
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -506,7 +476,6 @@ fun InventoryMaterialCard(
                 Text("План: ${material.count}", style = MaterialTheme.typography.bodySmall)
                 Spacer(modifier = Modifier.width(16.dp))
 
-                // Факт — текст или инлайн-редактор
                 if (isSelected) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -525,13 +494,15 @@ fun InventoryMaterialCard(
                                 keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Done
                             ),
-                            keyboardActions = KeyboardActions(
-                                onDone = { onConfirmClick() }
-                            ),
+                            keyboardActions = KeyboardActions(onDone = { onConfirmClick() }),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(50.dp)
-                                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+                                .then(
+                                    if (focusRequester != null)
+                                        Modifier.focusRequester(focusRequester)
+                                    else Modifier
+                                ),
                             enabled = !isLoading,
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
@@ -568,7 +539,6 @@ fun InventoryMaterialCard(
                 }
             }
 
-            // Индикатор ошибки справа (если есть)
             if (material.hasError && !isSelected) {
                 Spacer(modifier = Modifier.weight(1f))
                 Icon(
@@ -582,7 +552,7 @@ fun InventoryMaterialCard(
     }
 }
 
-// --- PREVIEWS ---
+// --- PREVIEW ---
 private val mockMaterials = listOf(
     InventoryMaterialDto(
         id = "1",
@@ -613,7 +583,10 @@ fun PreviewInventoryList() {
         Surface {
             InventoryCheckContent(
                 orderNumber = "GPS_INV_40",
-                uiState = MainViewModel.UiState.InventoryMaterialsLoaded(mockMaterials, "GPS_INV_40"),
+                inventoryMaterialsState = MainViewModel.InventoryMaterialsState.Loaded(
+                    mockMaterials, "GPS_INV_40"
+                ),
+                inventoryFinishState = MainViewModel.InventoryFinishState.Idle,
                 cameraScanEnabled = true,
                 onCameraScanClick = {},
                 selectedMaterial = mockMaterials[0],

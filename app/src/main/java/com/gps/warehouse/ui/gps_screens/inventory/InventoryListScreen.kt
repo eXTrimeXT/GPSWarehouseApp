@@ -14,9 +14,9 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.InventoryOrderDto
 import com.gps.warehouse.ui.components.ErrorStateView
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
-import com.gps.warehouse.ui.components.SearchAndFilterBar // Импортируем компонент
+import com.gps.warehouse.ui.components.SearchAndFilterBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
 
 @Composable
@@ -24,14 +24,12 @@ fun InventoryListScreen(
     navController: NavHostController,
     viewModel: MainViewModel
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    // inventoryOrdersState вместо uiState
+    val inventoryOrdersState by viewModel.inventoryOrdersState.collectAsState()
 
-    // Состояния для фильтрации и поиска
     var searchQuery by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf<String?>(null) } // null = все, "1" = активные, "0" = завершенные
-    var warehouseFilter by remember { mutableStateOf<String?>(null) } // null = все склады
-
-    // Состояние раскрытия шторки фильтров
+    var statusFilter by remember { mutableStateOf<String?>(null) }
+    var warehouseFilter by remember { mutableStateOf<String?>(null) }
     var isFiltersExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -39,7 +37,7 @@ fun InventoryListScreen(
     }
 
     InventoryListContent(
-        uiState = uiState,
+        inventoryOrdersState = inventoryOrdersState,
         searchQuery = searchQuery,
         onSearchQueryChange = { searchQuery = it },
         statusFilter = statusFilter,
@@ -59,7 +57,8 @@ fun InventoryListScreen(
 
 @Composable
 fun InventoryListContent(
-    uiState: MainViewModel.UiState,
+    // ─── ИЗМЕНЕНИЕ: InventoryOrdersState вместо UiState ───
+    inventoryOrdersState: MainViewModel.InventoryOrdersState,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     statusFilter: String?,
@@ -75,15 +74,12 @@ fun InventoryListContent(
     Column(modifier = Modifier.fillMaxSize()) {
         MyCustomActionBar(onBackClick = onBackClick, text = "Инвентаризация")
 
-        // === ИСПОЛЬЗУЕМ SEARCHANDFILTERBAR ===
         SearchAndFilterBar(
             searchQuery = searchQuery,
             onSearchQueryChange = onSearchQueryChange,
             isFiltersExpanded = isFiltersExpanded,
             onToggleFilters = onToggleFilters
         ) {
-            // Контент фильтров внутри шторки
-
             // Фильтр по статусу
             Text("Статус:", style = MaterialTheme.typography.labelMedium)
             Row(
@@ -113,8 +109,9 @@ fun InventoryListContent(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Фильтр по складу
-            if (uiState is MainViewModel.UiState.InventoryOrdersLoaded) {
-                val warehouses = uiState.orders.map { it.warehouse }.distinct().sorted()
+            // ─── ИЗМЕНЕНИЕ: InventoryOrdersState.Loaded ───
+            if (inventoryOrdersState is MainViewModel.InventoryOrdersState.Loaded) {
+                val warehouses = inventoryOrdersState.orders.map { it.warehouse }.distinct().sorted()
                 if (warehouses.isNotEmpty()) {
                     Text("Склад:", style = MaterialTheme.typography.labelMedium)
                     Row(
@@ -127,7 +124,6 @@ fun InventoryListContent(
                             label = { Text("Все") },
                             modifier = Modifier.weight(1f)
                         )
-                        // Показываем первые 3-4 склада, остальные можно добавить в скролл если нужно
                         warehouses.take(4).forEach { wh ->
                             FilterChip(
                                 selected = warehouseFilter == wh,
@@ -141,34 +137,28 @@ fun InventoryListContent(
             }
         }
 
-        when (uiState) {
-            is MainViewModel.UiState.Loading -> {
+        // ─── ИЗМЕНЕНИЕ: when (inventoryOrdersState) ───
+        when (inventoryOrdersState) {
+            is MainViewModel.InventoryOrdersState.Loading,
+            is MainViewModel.InventoryOrdersState.Idle -> {
                 SplashLoadingScreen()
             }
 
-            is MainViewModel.UiState.InventoryOrdersLoaded -> {
-                val allOrders = uiState.orders
+            is MainViewModel.InventoryOrdersState.Loaded -> {
+                val allOrders = inventoryOrdersState.orders
 
-                // Логика фильтрации
                 val filteredOrders = allOrders.filter { order ->
-                    // 1. Фильтр по поиску (номер заказа)
                     val searchMatch = searchQuery.isEmpty() ||
                             order.orderNumber.lowercase().contains(searchQuery.lowercase())
-
-                    // 2. Фильтр по статусу
                     val statusMatch = statusFilter == null || order.isActive == statusFilter
-
-                    // 3. Фильтр по складу
                     val warehouseMatch = warehouseFilter == null || order.warehouse == warehouseFilter
-
                     searchMatch && statusMatch && warehouseMatch
                 }
 
                 if (filteredOrders.isEmpty()) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f), contentAlignment = Alignment.Center
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("Нет заказов по выбранным фильтрам")
@@ -177,9 +167,7 @@ fun InventoryListContent(
                                     onSearchQueryChange("")
                                     onStatusFilterChange(null)
                                     onWarehouseFilterChange(null)
-                                }) {
-                                    Text("Сбросить фильтры")
-                                }
+                                }) { Text("Сбросить фильтры") }
                             }
                         }
                     }
@@ -204,22 +192,19 @@ fun InventoryListContent(
                                         order.warehouse,
                                         order.isActive
                                     )
-                                })
+                                }
+                            )
                         }
                     }
                 }
             }
 
-            is MainViewModel.UiState.Error -> {
+            is MainViewModel.InventoryOrdersState.Error -> {
                 ErrorStateView(
-                    message = uiState.message,
+                    message = inventoryOrdersState.message,
                     onRetry = onRetryClick,
                     modifier = Modifier.weight(1f)
                 )
-            }
-
-            else -> {
-                SplashLoadingScreen()
             }
         }
     }
@@ -245,12 +230,8 @@ fun InventoryOrderCard(order: InventoryOrderDto, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.primary
                 )
                 Surface(
-                    color =
-                        if (order.isActive == "1") {
-                            Color(0, 150, 0, 170)
-                        } else {
-                            Color(220, 0, 0, 190)
-                        },
+                    color = if (order.isActive == "1") Color(0, 150, 0, 170)
+                    else Color(220, 0, 0, 190),
                     shape = MaterialTheme.shapes.small
                 ) {
                     Text(
@@ -293,7 +274,7 @@ fun InventoryOrderCard(order: InventoryOrderDto, onClick: () -> Unit) {
     }
 }
 
-// --- PREVIEWS ---
+// --- PREVIEW ---
 @Preview(showBackground = true, showSystemUi = true, device = "spec:width=380dp, height=680dp")
 @Composable
 fun InventoryPreviewLoaded() {
@@ -322,7 +303,7 @@ fun InventoryPreviewLoaded() {
     MaterialTheme {
         Surface {
             InventoryListContent(
-                uiState = MainViewModel.UiState.InventoryOrdersLoaded(fakeOrders),
+                inventoryOrdersState = MainViewModel.InventoryOrdersState.Loaded(fakeOrders),
                 searchQuery = "",
                 onSearchQueryChange = {},
                 statusFilter = null,

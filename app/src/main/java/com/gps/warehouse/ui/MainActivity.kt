@@ -3,7 +3,6 @@ package com.gps.warehouse.ui
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -63,6 +62,7 @@ import com.gps.warehouse.ui.gps_screens.warehouse.WmsRequestsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsWriteOffScreen
 import com.gps.warehouse.ui.themes.NewYearThemeWrapper
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.viewmodels.MobileDevicesViewModel
 import com.gps.warehouse.utils.AppPreferences
 import com.gps.warehouse.utils.AppThemeMode
@@ -77,34 +77,24 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    // Инжектим NetworkMonitor через Hilt (один экземпляр на всё приложение)
     @Inject
     lateinit var networkMonitor: NetworkMonitor
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Автоматическая настройка DataWedge для Zebra-устройств
         DataWedgeProfileManager.ensureProfileExists(this)
-
         NotificationHelper.createNotificationChannel(this)
-        // Обработка Intent при холодном старте
         handleIncomingIntent(intent)
 
-        // Обновляем настройки выбора среды из настроек
         Constants.currentEnvironment = AppPreferences.getEnvironment(this)
 
         setContent {
-            // MainViewModel
             val mainViewModel: MainViewModel = hiltViewModel()
-            val uiState by mainViewModel.uiState.collectAsState()
 
-            // Наблюдаем за темой из MainViewModel
+            // ─── ИЗМЕНЕНИЕ: sessionState вместо uiState ───
+            val sessionState by mainViewModel.sessionState.collectAsState()
+
             val themeMode by mainViewModel.themeMode.collectAsState()
-
-            // AssetViewModel
-            // val assetViewModel: AssetViewModel = hiltViewModel()
-
-            // MobileViewModel
             val mobileViewModel: MobileDevicesViewModel = hiltViewModel()
 
             var showUpdateDialog by remember { mutableStateOf<UpdateManager.VersionInfo?>(null) }
@@ -114,46 +104,32 @@ class MainActivity : ComponentActivity() {
 
             val pendingHighlightId by mainViewModel.pendingHighlightNotificationId.collectAsState()
 
-            // Собираем состояние сети глобально
             val isOnline by networkMonitor.isOnline.collectAsState(initial = networkMonitor.isCurrentlyConnected())
 
-            // Определяем DarkTheme на основе выбранного режима
             val isDarkTheme = when (themeMode) {
                 AppThemeMode.DARK -> true
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.SYSTEM -> {
-                    // Используем системную настройку
                     val config = LocalConfiguration.current
                     config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
                 }
                 AppThemeMode.NEW_YEAR -> true
             }
 
-            val isNewYearTheme = when (themeMode){
+            val isNewYearTheme = when (themeMode) {
                 AppThemeMode.DARK -> false
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.SYSTEM -> false
                 AppThemeMode.NEW_YEAR -> true
             }
 
-//            LaunchedEffect(uiState) {
-//                if (uiState is MainViewModel.UiState.LoggedIn) {
-//                    mainViewModel.startGlobalNotifications()
-//                } else if (uiState is MainViewModel.UiState.Idle || uiState is MainViewModel.UiState.SessionExpired) {
-//                    mainViewModel.stopGlobalNotifications()
-//                }
-//            }
-
-            // Получение текущей версии
             LaunchedEffect(Unit) {
                 try {
                     val info = packageManager.getPackageInfo(packageName, 0)
                     currentVersionName = info.versionName ?: "1.0.0"
-                } catch (e: Exception) { /* ignore */
-                }
+                } catch (e: Exception) { /* ignore */ }
             }
 
-            // Проверка обновлений после успешного логина
             fun checkForAppUpdate() {
                 scope.launch {
                     val remote = updateManager.checkForUpdates(Constants.BASE_URL_UPDATE)
@@ -162,9 +138,8 @@ class MainActivity : ComponentActivity() {
                     } catch (e: Exception) {
                         0
                     }
-
                     if (remote != null && remote.versionCode > currentCode) {
-                        showUpdateDialog = remote // Показываем диалог через Compose
+                        showUpdateDialog = remote
                     }
                 }
             }
@@ -174,12 +149,8 @@ class MainActivity : ComponentActivity() {
                 typography = Typography()
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    // Внешний Box нужен только для того, чтобы UpdateDialog был поверх ВСЕГО (и баннера, и контента)
                     Box(modifier = Modifier.fillMaxSize()) {
-
-                        // === Column выстраивает баннер и NavHost друг под другом ===
                         Column(modifier = Modifier.fillMaxSize()) {
-
                             val navController = rememberNavController()
 
                             LaunchedEffect(pendingHighlightId) {
@@ -196,24 +167,23 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(Unit) {
                                 var lastRoute = navController.currentDestination?.route
 
-                                // 1. Отслеживаем смену экранов для очистки глобальных ошибок
+                                // ─── 1. Отслеживаем смену экранов (без clearGlobalError — его нет) ───
                                 launch {
                                     navController.currentBackStackEntryFlow.collect { entry ->
                                         val newRoute = entry.destination.route
                                         if (newRoute != lastRoute) {
-                                            mainViewModel.clearGlobalError()
+                                            // clearGlobalError() удалён — в новом MainViewModel его нет
                                             lastRoute = newRoute
                                         }
                                     }
                                 }
 
-                                // 2. Отслеживаем состояние авторизации для мгновенной навигации
+                                // ─── 2. Отслеживаем состояние авторизации ───
                                 launch {
-                                    mainViewModel.uiState.collect { state ->
+                                    mainViewModel.sessionState.collect { state ->
                                         when (state) {
-                                            is MainViewModel.UiState.LoggedIn -> {
-                                                val currentRoute =
-                                                    navController.currentDestination?.route
+                                            is MainViewModel.SessionState.Valid -> {
+                                                val currentRoute = navController.currentDestination?.route
                                                 if (currentRoute == "login") {
                                                     navController.navigate("home") {
                                                         popUpTo("login") { inclusive = true }
@@ -221,10 +191,8 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             }
-
-                                            is MainViewModel.UiState.SessionExpired -> {
-                                                val currentRoute =
-                                                    navController.currentBackStackEntry?.destination?.route
+                                            is MainViewModel.SessionState.Expired -> {
+                                                val currentRoute = navController.currentBackStackEntry?.destination?.route
                                                 if (currentRoute != "login" && currentRoute != null) {
                                                     navController.navigate("login") {
                                                         popUpTo(0) { inclusive = true }
@@ -232,495 +200,366 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             }
-
-                                            else -> {
-                                                // Log.e("onCreate", "Error UiState: LoggedIn and SessionExpired is do not work!")
-                                            }
+                                            else -> Unit
                                         }
                                     }
                                 }
                             }
 
-                            // Баннер идет ПЕРВЫМ элементом в Column.
-                            // Когда он скрыт (AnimatedVisibility), его высота = 0.
                             OfflineBannerOverlay(isOnline = isOnline)
 
-                            // startDestination теперь "splash"
                             NewYearThemeWrapper(isEnabled = isNewYearTheme, isDarkTheme = isDarkTheme) {
-                            NavHost(
-                                modifier = Modifier.weight(1f),
-                                navController = navController,
-                                startDestination = "splash"
-                            ) {
-                                // === НОВЫЙ ЭКРАН ЗАГРУЗКИ (SPLASH) ===
-                                composable("splash") {
-                                    // Используем компонент
-                                    SplashLoadingScreen(message = "Проверка авторизации...")
+                                NavHost(
+                                    modifier = Modifier.weight(1f),
+                                    navController = navController,
+                                    startDestination = "splash"
+                                ) {
+                                    // === SPLASH ===
+                                    composable("splash") {
+                                        SplashLoadingScreen(message = "Проверка авторизации...")
 
-                                    // Маршрутизация сразу после того, как ViewModel проверил токен
-                                    LaunchedEffect(uiState) {
-                                        when (uiState) {
-                                            is MainViewModel.UiState.LoggedIn -> {
+                                        // ─── ИЗМЕНЕНИЕ: when (sessionState) ───
+                                        LaunchedEffect(sessionState) {
+                                            when (sessionState) {
+                                                is MainViewModel.SessionState.Valid -> {
+                                                    navController.navigate("home") {
+                                                        popUpTo("splash") { inclusive = true }
+                                                        launchSingleTop = true
+                                                    }
+                                                }
+                                                is MainViewModel.SessionState.Expired,
+                                                is MainViewModel.SessionState.Unknown,
+                                                is MainViewModel.SessionState.Loading -> {
+                                                    // Остаёмся на splash — ждём проверку токена
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // === LOGIN ===
+                                    composable("login") {
+                                        checkForAppUpdate()
+
+                                        LoginScreen(
+                                            onLoginSuccess = {
                                                 navController.navigate("home") {
-                                                    popUpTo("splash") { inclusive = true }
-                                                    launchSingleTop = true
+                                                    popUpTo("login") { inclusive = true }
                                                 }
-                                            }
-
-                                            is MainViewModel.UiState.Idle,
-                                            is MainViewModel.UiState.Error,
-                                            is MainViewModel.UiState.SessionExpired -> {
-                                                navController.navigate("login") {
-                                                    popUpTo("splash") { inclusive = true }
-                                                    launchSingleTop = true
-                                                }
-                                            }
-
-                                            else -> {} // Остаемся на splash, пока состояние Loading
-                                        }
+                                                checkForAppUpdate()
+                                            },
+                                            viewModel = mainViewModel
+                                        )
                                     }
-                                }
-                                composable("login") {
-                                    // ЗАПУСК ПРОВЕРКИ ОБНОВЛЕНИЙ ПЕРЕД ВХОДОМ, на случай если сломалась авторизация
-                                    checkForAppUpdate()
 
-                                    LoginScreen(
-                                        onLoginSuccess = {
-                                            navController.navigate("home") {
-                                                popUpTo("login") { inclusive = true }
+                                    // === HOME ===
+                                    composable("home") {
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        HomeScreen(
+                                            navController = navController,
+                                            mainViewModel = mainViewModel,
+                                            assetViewModel = assetViewModel
+                                        )
+                                    }
+                                    composable("orders") {
+                                        OrdersScreen(navController = navController, viewModel = mainViewModel)
+                                    }
+                                    composable("archive") {
+                                        ArchiveScreen(navController = navController, viewModel = mainViewModel)
+                                    }
+                                    composable("order_details/{orderNumber}") { backStackEntry ->
+                                        val orderNumber = backStackEntry.arguments?.getString("orderNumber") ?: ""
+                                        OrderDetailsScreen(
+                                            orderNumber = orderNumber,
+                                            navController = navController,
+                                            viewModel = mainViewModel
+                                        )
+                                    }
+                                    composable("receive/{orderNumber}") { backStackEntry ->
+                                        val orderNumber = backStackEntry.arguments?.getString("orderNumber") ?: ""
+                                        ReceiveMaterialsScreen(
+                                            orderNumber = orderNumber,
+                                            navController = navController,
+                                            viewModel = mainViewModel
+                                        )
+                                    }
+                                    composable("packaging") {
+                                        PackagingScreen(navController = navController, viewModel = mainViewModel)
+                                    }
+                                    composable("pack_to_warehouse") {
+                                        PackToWarehouseScreen(navController = navController, viewModel = mainViewModel)
+                                    }
+                                    composable("inventory") {
+                                        InventoryListScreen(navController = navController, viewModel = mainViewModel)
+                                    }
+                                    composable("inventory_check/{orderNumber}") { backStackEntry ->
+                                        val orderNumber = backStackEntry.arguments?.getString("orderNumber") ?: ""
+                                        InventoryCheckScreen(
+                                            orderNumber = orderNumber,
+                                            navController = navController,
+                                            mainViewModel = mainViewModel
+                                        )
+                                    }
+                                    composable("wms") {
+                                        WmsScreen(navController = navController, mainViewModel = mainViewModel)
+                                    }
+                                    composable(
+                                        route = "wms_item_details/{material}/{storageId}",
+                                        arguments = listOf(
+                                            navArgument("material") { type = NavType.StringType },
+                                            navArgument("storageId") { type = NavType.StringType }
+                                        )
+                                    ) { backStackEntry ->
+                                        val material = backStackEntry.arguments?.getString("material").orEmpty()
+                                        val storageId = backStackEntry.arguments?.getString("storageId").orEmpty()
+                                        WmsItemDetailsScreen(
+                                            material = material,
+                                            storageId = storageId,
+                                            navController = navController,
+                                            mainViewModel = mainViewModel
+                                        )
+                                    }
+                                    composable("wms_requests") {
+                                        WmsRequestsScreen(navController = navController, viewModel = mainViewModel)
+                                    }
+                                    composable("warehouse") {
+                                        WarehouseMaterialsScreen(navController = navController, viewModel = mainViewModel)
+                                    }
+                                    composable("wms_receive") {
+                                        WmsReceiveScreen(navController = navController, mainViewModel = mainViewModel)
+                                    }
+                                    composable("wms_write_off") {
+                                        WmsWriteOffScreen(navController = navController, viewModel = mainViewModel)
+                                    }
+                                    composable("profile") {
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        ProfileScreen(
+                                            navController = navController,
+                                            viewModel = mainViewModel,
+                                            assetViewModel = assetViewModel
+                                        )
+                                    }
+                                    composable("settings") {
+                                        SettingsScreen(navController = navController, viewModel = mainViewModel)
+                                    }
+
+                                    // === АКТИВЫ ===
+                                    composable("asset_types") {
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        AssetTypeListScreen(
+                                            navController = navController,
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel
+                                        )
+                                    }
+                                    composable(
+                                        route = "assets_list?assetTypeId={assetTypeId}&assetTypeName={assetTypeName}&serialNumber={serialNumber}&inventoryId={inventoryId}&materialId={materialId}",
+                                        arguments = listOf(
+                                            navArgument("assetTypeId") {
+                                                type = NavType.StringType
+                                                nullable = true
+                                                defaultValue = null
+                                            },
+                                            navArgument("assetTypeName") {
+                                                type = NavType.StringType
+                                                nullable = true
+                                                defaultValue = null
+                                            },
+                                            navArgument("serialNumber") {
+                                                type = NavType.StringType
+                                                nullable = true
+                                                defaultValue = null
+                                            },
+                                            navArgument("inventoryId") {
+                                                type = NavType.StringType
+                                                nullable = true
+                                                defaultValue = null
+                                            },
+                                            navArgument("materialId") {
+                                                type = NavType.StringType
+                                                nullable = true
+                                                defaultValue = null
                                             }
-                                            checkForAppUpdate()
-                                        },
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("home") {
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-                                    HomeScreen(
-                                        navController = navController,
-                                        mainViewModel = mainViewModel,
-                                        assetViewModel = assetViewModel
-                                    )
-                                }
-                                composable("orders") {
-                                    OrdersScreen(
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("archive") {
-                                    ArchiveScreen(
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("order_details/{orderNumber}") { backStackEntry ->
-                                    val orderNumber =
-                                        backStackEntry.arguments?.getString("orderNumber") ?: ""
-                                    OrderDetailsScreen(
-                                        orderNumber = orderNumber,
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("receive/{orderNumber}") { backStackEntry ->
-                                    val orderNumber =
-                                        backStackEntry.arguments?.getString("orderNumber") ?: ""
-                                    ReceiveMaterialsScreen(
-                                        orderNumber = orderNumber,
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("packaging") {
-                                    PackagingScreen(
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("pack_to_warehouse") {
-                                    PackToWarehouseScreen(
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("inventory") {
-                                    InventoryListScreen(
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("inventory_check/{orderNumber}") { backStackEntry ->
-                                    val orderNumber =
-                                        backStackEntry.arguments?.getString("orderNumber") ?: ""
-                                    InventoryCheckScreen(
-                                        orderNumber = orderNumber,
-                                        navController = navController,
-                                        mainViewModel = mainViewModel
-                                    )
-                                }
-                                composable("wms") {
-                                    WmsScreen(
-                                        navController = navController,
-                                        mainViewModel = mainViewModel
-                                    )
-                                }
-                                composable(
-                                    route = "wms_item_details/{material}/{storageId}",
-                                    arguments = listOf(
-                                        navArgument("material") { type = NavType.StringType },
-                                        navArgument("storageId") { type = NavType.StringType }
-                                    )
-                                ) { backStackEntry ->
-                                    val material =
-                                        backStackEntry.arguments?.getString("material").orEmpty()
-                                    val storageId =
-                                        backStackEntry.arguments?.getString("storageId").orEmpty()
-                                    WmsItemDetailsScreen(
-                                        material = material,
-                                        storageId = storageId,
-                                        navController = navController,
-                                        mainViewModel = mainViewModel
-                                    )
-                                }
-
-                                composable("wms_requests") {
-                                    WmsRequestsScreen(
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("warehouse") {
-                                    WarehouseMaterialsScreen(
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("wms_receive") {
-                                    WmsReceiveScreen(
-                                        navController = navController,
-                                        mainViewModel = mainViewModel
-                                    )
-                                }
-                                composable("wms_write_off") {
-                                    WmsWriteOffScreen(
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-                                composable("profile") {
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    ProfileScreen(
-                                        navController = navController,
-                                        viewModel = mainViewModel,
-                                        assetViewModel = assetViewModel
-                                    )
-                                }
-                                composable("settings") {
-                                    SettingsScreen(
-                                        navController = navController,
-                                        viewModel = mainViewModel
-                                    )
-                                }
-
-                                // АКТИВЫ
-                                composable("asset_types") {
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    AssetTypeListScreen(
-                                        navController = navController,
-                                        assetViewModel = assetViewModel,
-                                        mainViewModel = mainViewModel
-                                    )
-                                }
-
-                                // Переход к типу актива с параметрами (через Query Parameters)
-                                composable(
-                                    route = "assets_list?assetTypeId={assetTypeId}&assetTypeName={assetTypeName}&serialNumber={serialNumber}&inventoryId={inventoryId}&materialId={materialId}",
-                                    arguments = listOf(
-                                        navArgument("assetTypeId") {
+                                        )
+                                    ) { backStackEntry ->
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        val assetTypeId = backStackEntry.arguments?.getString("assetTypeId")?.toIntOrNull()
+                                        val assetTypeName = backStackEntry.arguments?.getString("assetTypeName")
+                                        val serialNumber = backStackEntry.arguments?.getString("serialNumber").orEmpty()
+                                        val inventoryId = backStackEntry.arguments?.getString("inventoryId").orEmpty()
+                                        val materialId = backStackEntry.arguments?.getString("materialId").orEmpty()
+                                        AssetsByTypeScreen(
+                                            assetTypeId = assetTypeId,
+                                            assetTypeName = assetTypeName?.replace('+', ' ') ?: "Все активы",
+                                            navController = navController,
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel,
+                                            serialNumber = serialNumber,
+                                            inventoryId = inventoryId,
+                                            materialId = materialId
+                                        )
+                                    }
+                                    composable("my_assets_list") {
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        AssetsByTypeScreen(
+                                            assetTypeName = "Мои активы",
+                                            navController = navController,
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel,
+                                            onlyMy = true
+                                        )
+                                    }
+                                    composable("mobile_devices") {
+                                        MobileDevicesScreen(
+                                            mobileViewModel = mobileViewModel,
+                                            onDeviceClick = { serialNumber ->
+                                                navController.navigate("mobile_device_detail/$serialNumber")
+                                            },
+                                            onNavigateBack = { navController.popBackStack() },
+                                        )
+                                    }
+                                    composable(
+                                        route = "mobile_device_detail/{serialNumber}",
+                                        arguments = listOf(navArgument("serialNumber") {
                                             type = NavType.StringType
-                                            nullable = true
-                                            defaultValue = null
-                                        },
-                                        navArgument("assetTypeName") {
-                                            type = NavType.StringType
-                                            nullable = true
-                                            defaultValue = null
-                                        },
-                                        navArgument("serialNumber") {
-                                            type = NavType.StringType
-                                            nullable = true
-                                            defaultValue = null
-                                        },
-                                        navArgument("inventoryId") {
-                                            type = NavType.StringType
-                                            nullable = true
-                                            defaultValue = null
-                                        },
-                                        navArgument("materialId") {
-                                            type = NavType.StringType
-                                            nullable = true
-                                            defaultValue = null
-                                        }
-                                    )
-                                ) { backStackEntry ->
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    val assetTypeId =
-                                        backStackEntry.arguments?.getString("assetTypeId")
-                                            ?.toIntOrNull()
-                                    val assetTypeName =
-                                        backStackEntry.arguments?.getString("assetTypeName")
-                                    val serialNumber =
-                                        backStackEntry.arguments?.getString("serialNumber")
-                                            .orEmpty()
-                                    val inventoryId =
-                                        backStackEntry.arguments?.getString("inventoryId").orEmpty()
-                                    val materialId =
-                                        backStackEntry.arguments?.getString("materialId").orEmpty()
-
-                                    AssetsByTypeScreen(
-                                        assetTypeId = assetTypeId,
-                                        assetTypeName = assetTypeName?.replace('+', ' ')
-                                            ?: "Все активы",
-                                        navController = navController,
-                                        assetViewModel = assetViewModel,
-                                        mainViewModel = mainViewModel,
-                                        serialNumber = serialNumber,
-                                        inventoryId = inventoryId,
-                                        materialId = materialId
-                                    )
-                                }
-
-                                // Переход на экран списка активов текущего пользователя
-                                composable("my_assets_list") { backStackEntry ->
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    AssetsByTypeScreen(
-                                        assetTypeName = "Мои активы",
-                                        navController = navController,
-                                        assetViewModel = assetViewModel,
-                                        mainViewModel = mainViewModel,
-                                        onlyMy = true
-                                    )
-                                }
-
-                                composable("mobile_devices") {
-                                    MobileDevicesScreen(
-                                        mobileViewModel = mobileViewModel,
-                                        onDeviceClick = { serialNumber ->
-                                            navController.navigate("mobile_device_detail/$serialNumber")
-                                        },
-                                        onNavigateBack = { navController.popBackStack() },
-                                    )
-                                }
-
-                                composable(
-                                    route = "mobile_device_detail/{serialNumber}",
-                                    arguments = listOf(navArgument("serialNumber") {
-                                        type = NavType.StringType
-                                    })
-                                ) { backStackEntry ->
-                                    val serialNumber =
-                                        backStackEntry.arguments?.getString("serialNumber")
+                                        })
+                                    ) { backStackEntry ->
+                                        val serialNumber = backStackEntry.arguments?.getString("serialNumber")
                                             ?: return@composable
-                                    MobileDeviceDetailScreen(
-                                        mobileViewModel = mobileViewModel,
-                                        serialNumber = serialNumber,
-                                        onNavigateBack = { navController.popBackStack() }
-                                    )
-                                }
-
-                                // Перейти на экран актива по assetId (необходимо для уведомлений)
-                                composable("asset_details/{assetId}") { backStackEntry ->
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    val assetId = backStackEntry.arguments?.getString("assetId")
-                                        ?.toIntOrNull() ?: return@composable
-
-                                    AssetDetailsScreen(
-                                        assetId = assetId,
-                                        navController = navController,
-                                        assetViewModel = assetViewModel,
-                                        mainViewModel = mainViewModel
-                                    )
-                                }
-
-                                composable(
-                                    route = "asset_details?assetId={assetId}&materialId={materialId}",
-                                    arguments = listOf(
-                                        navArgument("assetId") {
-                                            // ИЗМЕНЕНО: IntType не поддерживает nullable. Используем StringType.
-                                            type = NavType.StringType
-                                            nullable = true
-                                            defaultValue = null
-                                        },
-                                        navArgument("materialId") {
-                                            type = NavType.StringType
-                                            nullable = true
-                                            defaultValue = null
-                                        }
-                                    )
-                                ) { backStackEntry ->
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    // Безопасно получаем строку и парсим её в Int?
-                                    val assetIdStr = backStackEntry.arguments?.getString("assetId")
-                                    val assetId = assetIdStr?.toIntOrNull()
-                                    val materialId =
-                                        backStackEntry.arguments?.getString("materialId")
-
-                                    // Защита: если не передан ни один идентификатор, возвращаемся назад
-                                    if (assetId == null && materialId == null) {
-                                        navController.popBackStack()
-                                        return@composable
+                                        MobileDeviceDetailScreen(
+                                            mobileViewModel = mobileViewModel,
+                                            serialNumber = serialNumber,
+                                            onNavigateBack = { navController.popBackStack() }
+                                        )
                                     }
-                                    AssetDetailsScreen(
-                                        assetId = assetId,
-                                        materialId = materialId,
-                                        navController = navController,
-                                        assetViewModel = assetViewModel,
-                                        mainViewModel = mainViewModel
-                                    )
-                                }
-
-                                composable("my_pcs") {
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    MyPcsScreen(
-                                        navController = navController,
-                                        assetViewModel = assetViewModel
-                                    )
-                                }
-
-                                composable("my_pc_details/{pcId}") { backStackEntry ->
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    val pcId =
-                                        backStackEntry.arguments?.getString("pcId")?.toIntOrNull()
-                                            ?: 0
-                                    MyPcDetailsScreen(
-                                        pcId = pcId,
-                                        navController = navController,
-                                        assetViewModel = assetViewModel
-                                    )
-                                }
-
-                                // Инвентаризация активов
-                                composable("inventorization_sessions") {
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    InventorizationSessionsScreen(
-                                        navController = navController,
-                                        assetViewModel = assetViewModel,
-                                        mainViewModel = mainViewModel
-                                    )
-                                }
-
-                                composable(
-                                    route = "inventorization_items/{sessionId}",
-                                    arguments = listOf(
-                                        navArgument("sessionId") { type = NavType.IntType },
-                                    )
-                                ) { backStackEntry ->
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-                                    val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
-
-                                    InventorizationItemsScreen(
-                                        sessionId = sessionId,
-                                        navController = navController,
-                                        assetViewModel = assetViewModel,
-                                        mainViewModel = mainViewModel
-                                    )
-                                }
-
-                                composable(
-                                    route = "inventorization_items/{sessionId}?highlightId={highlightId}",
-                                    arguments = listOf(
-                                        navArgument("sessionId") { type = NavType.IntType },
-                                        navArgument("highlightId") {
-                                            // Используем StringType, так как IntType не поддерживает nullable = true
-                                            type = NavType.StringType
-                                            nullable = true
-                                            defaultValue = null
+                                    composable("asset_details/{assetId}") { backStackEntry ->
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        val assetId = backStackEntry.arguments?.getString("assetId")?.toIntOrNull()
+                                            ?: return@composable
+                                        AssetDetailsScreen(
+                                            assetId = assetId,
+                                            navController = navController,
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel
+                                        )
+                                    }
+                                    composable(
+                                        route = "asset_details?assetId={assetId}&materialId={materialId}",
+                                        arguments = listOf(
+                                            navArgument("assetId") {
+                                                type = NavType.StringType
+                                                nullable = true
+                                                defaultValue = null
+                                            },
+                                            navArgument("materialId") {
+                                                type = NavType.StringType
+                                                nullable = true
+                                                defaultValue = null
+                                            }
+                                        )
+                                    ) { backStackEntry ->
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        val assetIdStr = backStackEntry.arguments?.getString("assetId")
+                                        val assetId = assetIdStr?.toIntOrNull()
+                                        val materialId = backStackEntry.arguments?.getString("materialId")
+                                        if (assetId == null && materialId == null) {
+                                            navController.popBackStack()
+                                            return@composable
                                         }
-                                    )
-                                ) { backStackEntry ->
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-                                    val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
-
-                                    // Получаем как String и конвертируем в Int?
-                                    val highlightIdStr = backStackEntry.arguments?.getString("highlightId")
-                                    val highlightId = highlightIdStr?.toIntOrNull()
-
-                                    InventorizationItemsScreen(
-                                        sessionId = sessionId,
-                                        highlightInventorizationId = highlightId, // Передаем Int?
-                                        navController = navController,
-                                        assetViewModel = assetViewModel,
-                                        mainViewModel = mainViewModel
-                                    )
+                                        AssetDetailsScreen(
+                                            assetId = assetId,
+                                            materialId = materialId,
+                                            navController = navController,
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel
+                                        )
+                                    }
+                                    composable("my_pcs") {
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        MyPcsScreen(navController = navController, assetViewModel = assetViewModel)
+                                    }
+                                    composable("my_pc_details/{pcId}") { backStackEntry ->
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        val pcId = backStackEntry.arguments?.getString("pcId")?.toIntOrNull() ?: 0
+                                        MyPcDetailsScreen(
+                                            pcId = pcId,
+                                            navController = navController,
+                                            assetViewModel = assetViewModel
+                                        )
+                                    }
+                                    composable("inventorization_sessions") {
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        InventorizationSessionsScreen(
+                                            navController = navController,
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel
+                                        )
+                                    }
+                                    composable(
+                                        route = "inventorization_items/{sessionId}",
+                                        arguments = listOf(navArgument("sessionId") { type = NavType.IntType })
+                                    ) { backStackEntry ->
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
+                                        InventorizationItemsScreen(
+                                            sessionId = sessionId,
+                                            navController = navController,
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel
+                                        )
+                                    }
+                                    composable(
+                                        route = "inventorization_items/{sessionId}?highlightId={highlightId}",
+                                        arguments = listOf(
+                                            navArgument("sessionId") { type = NavType.IntType },
+                                            navArgument("highlightId") {
+                                                type = NavType.StringType
+                                                nullable = true
+                                                defaultValue = null
+                                            }
+                                        )
+                                    ) { backStackEntry ->
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
+                                        val highlightIdStr = backStackEntry.arguments?.getString("highlightId")
+                                        val highlightId = highlightIdStr?.toIntOrNull()
+                                        InventorizationItemsScreen(
+                                            sessionId = sessionId,
+                                            highlightInventorizationId = highlightId,
+                                            navController = navController,
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel
+                                        )
+                                    }
+                                    composable("assets_map_web") {
+                                        AssetMapWebViewScreen(navController = navController)
+                                    }
+                                    composable("asset_notifications") {
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        val highlightId by mainViewModel.pendingHighlightNotificationId.collectAsState()
+                                        NotificationsScreen(
+                                            navController = navController,
+                                            highlightNotificationId = highlightId,
+                                            onHighlightHandled = { mainViewModel.setPendingHighlightId(null) },
+                                            assetViewModel = assetViewModel
+                                        )
+                                    }
+                                    composable("asset_notifications/asset/{assetId}") { backStackEntry ->
+                                        val assetViewModel: AssetViewModel = hiltViewModel()
+                                        val assetId = backStackEntry.arguments?.getString("assetId")?.toIntOrNull()
+                                        val highlightId by mainViewModel.pendingHighlightNotificationId.collectAsState()
+                                        NotificationsScreen(
+                                            navController = navController,
+                                            highlightNotificationId = highlightId,
+                                            onHighlightHandled = { mainViewModel.setPendingHighlightId(null) },
+                                            assetId = assetId,
+                                            assetViewModel = assetViewModel
+                                        )
+                                    }
                                 }
-
-                                composable("assets_map_web") {
-                                    AssetMapWebViewScreen(navController = navController)
-                                }
-
-                                composable("asset_notifications") {
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    val highlightId by mainViewModel.pendingHighlightNotificationId.collectAsState()
-
-                                    NotificationsScreen(
-                                        navController = navController,
-                                        highlightNotificationId = highlightId,
-                                        onHighlightHandled = {
-                                            mainViewModel.setPendingHighlightId(
-                                                null
-                                            )
-                                        },
-                                        assetViewModel = assetViewModel
-                                    )
-                                }
-
-                                composable("asset_notifications/asset/{assetId}") { backStackEntry ->
-                                    val assetViewModel: AssetViewModel = hiltViewModel()
-
-                                    val assetId = backStackEntry.arguments?.getString("assetId")
-                                        ?.toIntOrNull()
-                                    val highlightId by mainViewModel.pendingHighlightNotificationId.collectAsState()
-
-                                    NotificationsScreen(
-                                        navController = navController,
-                                        highlightNotificationId = highlightId,
-                                        onHighlightHandled = {
-                                            mainViewModel.setPendingHighlightId(
-                                                null
-                                            )
-                                        },
-                                        assetId = assetId,
-                                        assetViewModel = assetViewModel
-                                    )
-                                }
-//
-//                        composable("asset_notifications/session/{sessionId}"){ backStackEntry ->
-//                            val sessionId = backStackEntry.arguments?.getString("sessionId")?.toIntOrNull()
-//                            val highlightId by mainViewModel.pendingHighlightNotificationId.collectAsState()
-//
-//                            NotificationsScreen(
-//                                navController = navController,
-//                                highlightNotificationId = highlightId,
-//                                onHighlightHandled = { mainViewModel.setPendingHighlightId(null) },
-//                                sessionId = sessionId,
-//                            )
-//                        }
                             }
                         }
-                        }
 
-                        // Диалог обновления оставляем во внешнем Box, чтобы он был поверх Column
+                        // UpdateDialog поверх всего
                         if (showUpdateDialog != null) {
                             UpdateDialog(
                                 currentVersionName = currentVersionName,
@@ -755,10 +594,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Обработка Intent при теплом старте (когда приложение уже запущено)
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent) // Обновляем intent
+        setIntent(intent)
         intent.getIntExtra("highlight_notification_id", -1).takeIf { it != -1 }?.let { id ->
             val vm: MainViewModel by viewModels()
             vm.setPendingHighlightId(id)
@@ -767,16 +605,12 @@ class MainActivity : ComponentActivity() {
     }
 
     fun handleIncomingIntent(intent: Intent?) {
-        val highlightId =
-            intent?.getIntExtra(NotificationHelper.EXTRA_HIGHLIGHT_NOTIFICATION_ID, -1)
+        val highlightId = intent?.getIntExtra(NotificationHelper.EXTRA_HIGHLIGHT_NOTIFICATION_ID, -1)
         val navigateTo = intent?.getStringExtra(NotificationHelper.EXTRA_NAVIGATE_TO)
 
         if (highlightId != null && highlightId != -1 && navigateTo != null) {
-            // Получаем ViewModel через Hilt
             val viewModel: MainViewModel by viewModels()
             viewModel.setPendingHighlightId(highlightId)
-
-            // Очищаем intent, чтобы не сработало повторно при повороте экрана
             intent.removeExtra(NotificationHelper.EXTRA_HIGHLIGHT_NOTIFICATION_ID)
             intent.removeExtra(NotificationHelper.EXTRA_NAVIGATE_TO)
         }

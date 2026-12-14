@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.WarehouseMaterialDto
 import com.gps.warehouse.ui.components.ErrorStateView
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SearchAndFilterBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
@@ -32,7 +32,7 @@ fun WarehouseMaterialsScreen(
     viewModel: MainViewModel
 ) {
     val context = LocalContext.current
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.warehouseMaterialsState.collectAsState()
 
     // Даты по умолчанию
     val calendar = Calendar.getInstance()
@@ -53,13 +53,14 @@ fun WarehouseMaterialsScreen(
     // Инициализация сканера
     val scannerManager = remember { ScannerManager(context) }
 
+    LaunchedEffect(Unit) {
+        scannerManager.init()
+    }
+
     LaunchedEffect(startDate, endDate) {
         val startApi = "$startDate'T'00:00:00.000'Z'"
         val endApi = "$endDate'T'23:59:59.999'Z'"
         viewModel.loadWarehouseMaterials(startDate = startApi, endDate = endApi)
-
-        // Инициализация сканера при открытии экрана
-        scannerManager.init()
     }
 
     // Обработка сканирования на экране Склада Деталей
@@ -106,7 +107,7 @@ fun WarehouseMaterialsScreen(
 
 @Composable
 fun WarehouseMaterialsContent(
-    uiState: MainViewModel.UiState,
+    uiState: MainViewModel.WarehouseMaterialsState,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     selectedStorage: String?,
@@ -169,10 +170,10 @@ fun WarehouseMaterialsContent(
 
         // Основной контент (список материалов)
         when (uiState) {
-            is MainViewModel.UiState.Loading -> {
+            is MainViewModel.WarehouseMaterialsState.Loading -> {
                 SplashLoadingScreen()
             }
-            is MainViewModel.UiState.WarehouseMaterialsLoaded -> {
+            is MainViewModel.WarehouseMaterialsState.Loaded -> {
                 val allMaterials = uiState.materials
 
                 // Фильтрация списка
@@ -265,7 +266,7 @@ fun WarehouseMaterialsContent(
                     }
                 }
             }
-            is MainViewModel.UiState.Error -> {
+            is MainViewModel.WarehouseMaterialsState.Error -> {
                 ErrorStateView(
                     message = uiState.message,
                     onRetry = onRetry,
@@ -404,7 +405,7 @@ fun WarehousePreviewLoaded() {
     MaterialTheme {
         Surface {
             WarehouseMaterialsContent(
-                uiState = MainViewModel.UiState.WarehouseMaterialsLoaded(fakeMaterials),
+                uiState = MainViewModel.WarehouseMaterialsState.Loaded(fakeMaterials),
                 searchQuery = "",
                 onSearchQueryChange = {},
                 selectedStorage = null,

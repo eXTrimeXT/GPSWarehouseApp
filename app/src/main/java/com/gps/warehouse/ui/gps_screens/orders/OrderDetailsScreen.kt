@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.MaterialDto
 import com.gps.warehouse.ui.components.ErrorStateView
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
 import com.gps.warehouse.utils.BarcodeParser
@@ -46,32 +46,28 @@ fun ReceiveMaterialsScreen(
     navController: NavHostController,
     viewModel: MainViewModel
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    // ─── ИЗМЕНЕНИЕ: orderMaterialsState вместо uiState ───
+    val orderMaterialsState by viewModel.orderMaterialsState.collectAsState()
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    // Состояние для поиска
     var searchQuery by remember { mutableStateOf("") }
 
-    // Состояния для редактирования / добавления
     var editingMaterial by remember { mutableStateOf<MaterialDto?>(null) }
-    var isNewMaterial by remember { mutableStateOf(false) }  // флаг: новый материал или редактирование
+    var isNewMaterial by remember { mutableStateOf(false) }
     var dialogQty by remember { mutableStateOf("1") }
     var showEditConfirmDialog by remember { mutableStateOf(false) }
 
-    // Состояния для ручного добавления материала в заказ
     var showManualAddDialog by remember { mutableStateOf(false) }
     var manualMaterialArticle by remember { mutableStateOf("") }
 
-    // Состояния для удаления
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var materialToDelete by remember { mutableStateOf<MaterialDto?>(null) }
 
-    // Состояние для подсветки отсканированного материала
     var highlightedArticle by remember { mutableStateOf<String?>(null) }
 
-    // Автоматически снимаем подсветку через 2 секунды
     LaunchedEffect(highlightedArticle) {
         if (highlightedArticle != null) {
             delay(2000)
@@ -79,34 +75,29 @@ fun ReceiveMaterialsScreen(
         }
     }
 
-    // Инициализация сканера Honeywell
     val scannerManager = remember { ScannerManager(context) }
 
     LaunchedEffect(orderNumber) {
         viewModel.loadMaterials(orderNumber)
     }
 
-    // Слушаем сканер
     LaunchedEffect(Unit) {
         scannerManager.barcodeFlow.collect { scannedData ->
             if (scannedData.isNotEmpty()) {
                 handleScanForReceive(
                     scannedData = scannedData,
-                    viewModel = viewModel,
                     context = context,
-                    currentMaterials = (uiState as? MainViewModel.UiState.MaterialsLoaded)?.materials ?: emptyList(),
+                    currentMaterials = (orderMaterialsState as? MainViewModel.OrderMaterialsState.Loaded)?.materials ?: emptyList(),
                     onMaterialNotFound = { article ->
-                        // Материал не найден → открываем диалог добавления
                         isNewMaterial = true
                         editingMaterial = MaterialDto(
-                            id = "",  // будет заполнен сервером
+                            id = "",
                             material = article,
                             qty = "1",
                             name = null,
                             status = "new"
                         )
                         dialogQty = "1"
-                        // Сначала ввод количества, потом подтверждение
                     }
                 )
             }
@@ -115,12 +106,10 @@ fun ReceiveMaterialsScreen(
 
     DisposableEffect(Unit) {
         scannerManager.init()
-        onDispose {
-            scannerManager.release()
-        }
+        onDispose { scannerManager.release() }
     }
 
-// === Диалог ручного ввода артикула ===
+    // === Диалог ручного ввода артикула ===
     if (showManualAddDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -143,7 +132,6 @@ fun ReceiveMaterialsScreen(
                         singleLine = true,
                         trailingIcon = {
                             IconButton(onClick = {
-                                // Здесь можно добавить логику сканирования
                                 Toast.makeText(context, "Отсканируйте штрихкод", Toast.LENGTH_SHORT).show()
                             }) {
                                 Icon(Icons.Default.QrCodeScanner, contentDescription = "Сканировать")
@@ -156,7 +144,6 @@ fun ReceiveMaterialsScreen(
                 Button(
                     onClick = {
                         if (manualMaterialArticle.isNotBlank()) {
-                            // Открываем диалог ввода количества
                             isNewMaterial = true
                             editingMaterial = MaterialDto(
                                 id = "",
@@ -170,22 +157,18 @@ fun ReceiveMaterialsScreen(
                         }
                     },
                     enabled = manualMaterialArticle.isNotBlank()
-                ) {
-                    Text("Далее")
-                }
+                ) { Text("Далее") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showManualAddDialog = false
                     manualMaterialArticle = ""
-                }) {
-                    Text("Отмена")
-                }
+                }) { Text("Отмена") }
             }
         )
     }
 
-    // Диалог ВВОДА количества (для нового материала или редактирования)
+    // === Диалог ввода количества ===
     if (editingMaterial != null && !showEditConfirmDialog) {
         EditQtyDialog(
             qty = dialogQty,
@@ -198,14 +181,13 @@ fun ReceiveMaterialsScreen(
                     dialogQty = newQty
                     showEditConfirmDialog = true
                 } else {
-                    Toast.makeText(context, "Введите корректное число > 0", Toast.LENGTH_SHORT)
-                        .show()
+                    Toast.makeText(context, "Введите корректное число > 0", Toast.LENGTH_SHORT).show()
                 }
             }
         )
     }
 
-    // Диалог ПОДТВЕРЖДЕНИЯ изменения / добавления
+    // === Диалог подтверждения изменения / добавления ===
     if (showEditConfirmDialog && editingMaterial != null) {
         val actionText = if (isNewMaterial) "добавить" else "изменить"
         AlertDialog(
@@ -249,8 +231,7 @@ fun ReceiveMaterialsScreen(
                             onSuccess = {
                                 showEditConfirmDialog = false
                                 editingMaterial = null
-                                Toast.makeText(context, "Количество обновлено", Toast.LENGTH_SHORT)
-                                    .show()
+                                Toast.makeText(context, "Количество обновлено", Toast.LENGTH_SHORT).show()
                             },
                             onError = { msg ->
                                 Toast.makeText(context, "Ошибка: $msg", Toast.LENGTH_SHORT).show()
@@ -258,23 +239,19 @@ fun ReceiveMaterialsScreen(
                             }
                         )
                     }
-                }) {
-                    Text("Да")
-                }
+                }) { Text("Да") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showEditConfirmDialog = false
                     editingMaterial = null
                     isNewMaterial = false
-                }) {
-                    Text("Отмена")
-                }
+                }) { Text("Отмена") }
             }
         )
     }
 
-    // Диалог ПОДТВЕРЖДЕНИЯ удаления
+    // === Диалог подтверждения удаления ===
     if (showDeleteConfirmDialog && materialToDelete != null) {
         AlertDialog(
             onDismissRequest = {
@@ -299,24 +276,21 @@ fun ReceiveMaterialsScreen(
                             showDeleteConfirmDialog = false
                         }
                     )
-                }) {
-                    Text("Удалить")
-                }
+                }) { Text("Удалить") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showDeleteConfirmDialog = false
                     materialToDelete = null
-                }) {
-                    Text("Отмена")
-                }
+                }) { Text("Отмена") }
             }
         )
     }
 
+    // ─── ИЗМЕНЕНИЕ: orderMaterialsState вместо uiState ───
     ReceiveMaterialsContent(
         orderNumber = orderNumber,
-        uiState = uiState,
+        orderMaterialsState = orderMaterialsState,
         searchQuery = searchQuery,
         highlightedArticle = highlightedArticle,
         listState = listState,
@@ -334,24 +308,15 @@ fun ReceiveMaterialsScreen(
             materialToDelete = material
             showDeleteConfirmDialog = true
         },
-        onRetry = {
-            viewModel.loadMaterials(orderNumber)
-        },
-        onBackClick = {
-            navController.popBackStack()
-        }
+        onRetry = { viewModel.loadMaterials(orderNumber) },
+        onBackClick = { navController.popBackStack() }
     )
 }
 
-/**
- * Обработка сканирования: поиск материала в списке или подготовка к добавлению нового
- */
 private fun handleScanForReceive(
     scannedData: String,
-    viewModel: MainViewModel,
     context: Context,
     currentMaterials: List<MaterialDto>,
-//    onMaterialFound: (MaterialDto) -> Unit,
     onMaterialNotFound: (String) -> Unit
 ) {
     val parsedData = BarcodeParser.parse(scannedData)
@@ -366,20 +331,17 @@ private fun handleScanForReceive(
         return
     }
 
-    // Ищем материал в текущем списке
     val existing = currentMaterials.firstOrNull { it.material.equals(article, ignoreCase = true) }
-
     if (existing == null) {
-        // Материал не найден → готовим к добавлению
         onMaterialNotFound(article)
-//    Toast.makeText(context, "Материал не найден. Добавьте его в заказ.", Toast.LENGTH_LONG).show()
     }
 }
 
 @Composable
 fun ReceiveMaterialsContent(
     orderNumber: String,
-    uiState: MainViewModel.UiState,
+    // ─── ИЗМЕНЕНИЕ: OrderMaterialsState вместо UiState ───
+    orderMaterialsState: MainViewModel.OrderMaterialsState,
     searchQuery: String,
     highlightedArticle: String?,
     listState: LazyListState,
@@ -405,7 +367,6 @@ fun ReceiveMaterialsContent(
             }
         )
 
-        // Панель поиска
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -423,22 +384,24 @@ fun ReceiveMaterialsContent(
                         }
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(8.dp),
                 singleLine = true
             )
         }
 
-        when (uiState) {
-            is MainViewModel.UiState.Loading -> {
+        // ─── ИЗМЕНЕНИЕ: when (orderMaterialsState) ───
+        when (orderMaterialsState) {
+            is MainViewModel.OrderMaterialsState.Loading -> {
                 SplashLoadingScreen()
             }
 
-            is MainViewModel.UiState.MaterialsLoaded -> {
-                val allMaterials = uiState.materials
+            is MainViewModel.OrderMaterialsState.Idle -> {
+                SplashLoadingScreen()
+            }
 
-                // === ФИЛЬТРАЦИЯ: убираем элементы с null/пустыми обязательными полями ===
+            is MainViewModel.OrderMaterialsState.Loaded -> {
+                val allMaterials = orderMaterialsState.materials
+
                 val validMaterials = allMaterials.filter {
                     !it.material.isNullOrBlank() && !it.qty.isNullOrBlank()
                 }
@@ -448,7 +411,6 @@ fun ReceiveMaterialsContent(
                 } else {
                     val query = searchQuery.lowercase()
                     validMaterials.filter {
-                        // Безопасный поиск: используем ?: "" для null-значений
                         it.material?.lowercase()?.contains(query) == true ||
                                 (it.name?.lowercase()?.contains(query) ?: false)
                     }
@@ -456,15 +418,13 @@ fun ReceiveMaterialsContent(
 
                 if (filteredMaterials.isEmpty()) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = if (validMaterials.isEmpty())
-                                    "В заказе нет материалов"  // Показываем, если вообще нет валидных материалов
+                                    "В заказе нет материалов"
                                 else
                                     "Ничего не найдено по запросу \"$searchQuery\"",
                                 style = MaterialTheme.typography.bodyLarge
@@ -472,11 +432,7 @@ fun ReceiveMaterialsContent(
                             Spacer(modifier = Modifier.height(8.dp))
                             if (validMaterials.isEmpty()) {
                                 Button(onClick = onRetry) {
-                                    Icon(
-                                        Icons.Default.Refresh,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Обновить")
                                 }
@@ -506,17 +462,15 @@ fun ReceiveMaterialsContent(
                                 modifier = Modifier.fillMaxWidth(),
                                 border = if (isHighlighted)
                                     BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                                else
-                                    null
+                                else null
                             ) {
                                 Row(
                                     modifier = Modifier.padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        // === БЕЗОПАСНОЕ ОТОБРАЖЕНИЕ С ?? ДЛЯ ВСЕХ ПОЛЕЙ ===
                                         Text(
-                                            text = material.material ?: "—",  // Если null, покажем "—"
+                                            text = material.material ?: "—",
                                             style = MaterialTheme.typography.bodyLarge,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -527,7 +481,6 @@ fun ReceiveMaterialsContent(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        // qty может быть null — преобразуем в число безопасно
                                         val qtyValue = material.qty?.toIntOrNull() ?: 0
                                         Text(
                                             text = "Количество: $qtyValue",
@@ -542,11 +495,7 @@ fun ReceiveMaterialsContent(
                                                 tint = MaterialTheme.colorScheme.primary
                                             )
                                         }
-
-                                        IconButton(
-                                            onClick = { onDeleteClick(material) },
-                                            colors = IconButtonDefaults.iconButtonColors()
-                                        ) {
+                                        IconButton(onClick = { onDeleteClick(material) }) {
                                             Icon(
                                                 Icons.Default.Delete,
                                                 "Удалить",
@@ -561,29 +510,12 @@ fun ReceiveMaterialsContent(
                 }
             }
 
-            is MainViewModel.UiState.Packed -> {
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "Успешно: ${uiState.message}",
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = onBackClick) { Text("Назад к списку") }
-                    }
-                }
-            }
-
-            is MainViewModel.UiState.Error -> {
+            is MainViewModel.OrderMaterialsState.Error -> {
                 ErrorStateView(
-                    message = uiState.message,
+                    message = orderMaterialsState.message,
                     onRetry = onRetry,
                     modifier = Modifier.weight(1f)
                 )
-            }
-
-            else -> {
-                SplashLoadingScreen()
             }
         }
     }
@@ -613,9 +545,7 @@ fun EditQtyDialog(
                     }
                 },
                 label = { Text("Количество") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(quantityFocusRequester),
+                modifier = Modifier.fillMaxWidth().focusRequester(quantityFocusRequester),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 isError = qtyFieldValue.text.toIntOrNull()?.let { it <= 0 } == true
@@ -637,9 +567,7 @@ fun EditQtyDialog(
                     }
                 },
                 enabled = qtyFieldValue.text.toIntOrNull()?.let { it > 0 } == true
-            ) {
-                Text("Далее")
-            }
+            ) { Text("Далее") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Отмена") }
@@ -647,6 +575,7 @@ fun EditQtyDialog(
     )
 }
 
+// --- PREVIEW ---
 @Preview(showBackground = true, name = "Receive - List")
 @Composable
 fun ReceivePreviewList() {
@@ -656,7 +585,7 @@ fun ReceivePreviewList() {
     )
     ReceiveMaterialsContent(
         orderNumber = "GPS_ORDER_123",
-        uiState = MainViewModel.UiState.MaterialsLoaded(fakeMaterials),
+        orderMaterialsState = MainViewModel.OrderMaterialsState.Loaded(fakeMaterials, "GPS_ORDER_123"),
         searchQuery = "",
         highlightedArticle = "MAT-001",
         listState = rememberLazyListState(),
@@ -674,7 +603,7 @@ fun ReceivePreviewList() {
 fun ReceivePreviewEmpty() {
     ReceiveMaterialsContent(
         orderNumber = "GPS_ORDER_123",
-        uiState = MainViewModel.UiState.MaterialsLoaded(emptyList()),
+        orderMaterialsState = MainViewModel.OrderMaterialsState.Loaded(emptyList(), "GPS_ORDER_123"),
         searchQuery = "",
         highlightedArticle = null,
         listState = rememberLazyListState(),

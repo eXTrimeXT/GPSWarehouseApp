@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavHostController
 import com.gps.warehouse.ui.components.ErrorStateView
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.CameraScanButton
 import com.gps.warehouse.ui.components.CameraScannerDialog
 import com.gps.warehouse.ui.components.MyCustomActionBar
@@ -42,7 +42,7 @@ fun PackagingScreen(
 ) {
     val orderMaterials by viewModel.packagingMaterials.collectAsState()
 
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.packagingState.collectAsState()
     val context = LocalContext.current
 
     // Подписываемся на настройку
@@ -186,8 +186,8 @@ fun PackagingScreen(
     }
 
     // === ДИАЛОГ УСПЕХА СОЗДАНИЯ ЗАКАЗА ===
-    if (uiState is MainViewModel.UiState.OrderCreatedAndReadyForReceive) {
-        val successState = uiState as MainViewModel.UiState.OrderCreatedAndReadyForReceive
+    if (uiState is MainViewModel.PackagingState.OrderCreated) {
+        val successState = uiState as MainViewModel.PackagingState.OrderCreated
 
         AlertDialog(
             onDismissRequest = {
@@ -278,7 +278,7 @@ fun PackagingScreenContent(
     onEditClick: (Int) -> Unit,
     onRequestDelete: (Int) -> Unit,
     onAddManualClick: () -> Unit,
-    uiState: MainViewModel.UiState,
+    uiState: MainViewModel.PackagingState,
     onCreateOrderClick: () -> Unit,
     onBackClick: () -> Unit,
 ) {
@@ -298,7 +298,7 @@ fun PackagingScreenContent(
 
             // Панель действий внизу (всегда видна, если не Loading/Error/Success)
             // Для состояния Success она будет перекрыта диалогом, что нормально.
-            if (uiState !is MainViewModel.UiState.OrderCreatedAndReadyForReceive && uiState !is MainViewModel.UiState.Loading && uiState !is MainViewModel.UiState.Error) {
+            if (uiState !is MainViewModel.PackagingState.OrderCreated && uiState !is MainViewModel.PackagingState.Loading && uiState !is MainViewModel.PackagingState.Error) {
 
                 Column(modifier = Modifier.padding(16.dp)) {
                     Button(
@@ -313,11 +313,11 @@ fun PackagingScreenContent(
 
             // Основной контент через when
             when (uiState) {
-                is MainViewModel.UiState.Loading -> {
+                is MainViewModel.PackagingState.Loading -> {
                     SplashLoadingScreen()
                 }
 
-                is MainViewModel.UiState.Error -> {
+                is MainViewModel.PackagingState.Error -> {
                     ErrorStateView(
                         message = uiState.message,
                         onRetry = null, // Пользователь может исправить данные и нажать "Создать" снова
@@ -329,7 +329,7 @@ fun PackagingScreenContent(
                 // поэтому здесь мы можем либо показать заглушку, либо оставить список видимым под диалогом.
                 // Так как AlertDialog перекрывает экран, здесь можно ничего не делать или показать Loading,
                 // пока диалог не отобразится. Но лучше просто оставить список как есть, он будет виден на фоне.
-                is MainViewModel.UiState.OrderCreatedAndReadyForReceive -> {
+                is MainViewModel.PackagingState.OrderCreated -> {
                     // Этот блок выполняется, но поверх него лежит AlertDialog.
                     // Мы просто рендерим список, как обычно, чтобы он был виден на фоне полупрозрачного затемнения диалога (если оно есть)
                     // Или можно показать CustomLoadingView(), но лучше оставить список.
@@ -535,7 +535,7 @@ fun PackagingPreviewEmpty() {
         orderMaterials = listOf(),
         cameraScanEnabled = true,
         onCameraScanClick = {},
-        uiState = MainViewModel.UiState.Idle,
+        uiState = MainViewModel.PackagingState.Idle,
         onEditClick = {},
         onRequestDelete = {},
         onAddManualClick = {},
@@ -551,7 +551,7 @@ fun PackagingPreviewSuccess() {
         orderMaterials = listOf(Pair("MAT-001", 5), Pair("mat_2", 3)),
         cameraScanEnabled = true,
         onCameraScanClick = {},
-        uiState = MainViewModel.UiState.Idle,
+        uiState = MainViewModel.PackagingState.Idle,
         onEditClick = {},
         onRequestDelete = {},
         onAddManualClick = {},

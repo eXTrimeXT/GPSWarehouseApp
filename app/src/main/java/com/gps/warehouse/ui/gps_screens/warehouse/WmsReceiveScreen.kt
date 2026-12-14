@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.WmsReceiveItem
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.CameraScanButton
 import com.gps.warehouse.ui.components.CameraScannerDialog
 import com.gps.warehouse.ui.components.ErrorStateView
@@ -51,7 +51,7 @@ fun WmsReceiveScreen(
     val TAG = "WmsReceiveScreen"
     val scope = rememberCoroutineScope()
     var receiveItems by remember { mutableStateOf<List<WmsReceiveItem>>(emptyList()) }
-    val uiState by mainViewModel.uiState.collectAsState()
+    val wmsReceiveState by mainViewModel.wmsReceiveState.collectAsState()
     val context = LocalContext.current
 
     // Подписываемся на настройку
@@ -393,8 +393,8 @@ fun WmsReceiveScreen(
     }
 
     // === Диалог успеха приемки ===
-    if (uiState is MainViewModel.UiState.WmsReceiveSuccess) {
-        val successState = uiState as MainViewModel.UiState.WmsReceiveSuccess
+    if (wmsReceiveState is MainViewModel.WmsReceiveState.Success) {
+        val successState = wmsReceiveState as MainViewModel.WmsReceiveState.Success
         AlertDialog(
             onDismissRequest = { },
             icon = {
@@ -471,7 +471,7 @@ fun WmsReceiveScreen(
             editingIndex = null
             showDialog = true
         },
-        uiState = uiState,
+        uiState = wmsReceiveState,
         onReceiveClick = {
             if (receiveItems.isNotEmpty()) {
                 val itemsWithDefaultDate = receiveItems.map { item ->
@@ -518,7 +518,7 @@ fun WmsReceiveScreenContent(
     onToggleQuality: (Int) -> Unit,
     onExpiDateClick: (Int, String) -> Unit,
     onAddManualClick: () -> Unit,
-    uiState: MainViewModel.UiState,
+    uiState: MainViewModel.WmsReceiveState,
     onReceiveClick: () -> Unit,
     onRetryClick: () -> Unit,
     onBackClick: () -> Unit
@@ -539,9 +539,9 @@ fun WmsReceiveScreenContent(
                 }
             )
 
-            if (uiState !is MainViewModel.UiState.WmsReceiveSuccess &&
-                uiState !is MainViewModel.UiState.Loading &&
-                uiState !is MainViewModel.UiState.Error
+            if (uiState !is MainViewModel.WmsReceiveState.Success &&
+                uiState !is MainViewModel.WmsReceiveState.Loading &&
+                uiState !is MainViewModel.WmsReceiveState.Error
             ) {
                 Column(modifier = Modifier.padding(8.dp)) {
                     // === ЛОГИКА ДЛЯ КНОПКИ ===
@@ -559,10 +559,10 @@ fun WmsReceiveScreenContent(
             }
 
             when (uiState) {
-                is MainViewModel.UiState.Loading -> {
+                is MainViewModel.WmsReceiveState.Loading -> {
                     SplashLoadingScreen()
                 }
-                is MainViewModel.UiState.Error -> ErrorStateView(
+                is MainViewModel.WmsReceiveState.Error -> ErrorStateView(
                     message = uiState.message,
                     onRetry = onRetryClick,
                     modifier = Modifier.weight(1f)
@@ -1074,7 +1074,7 @@ fun WmsReceivePreviewEmpty() {
                 onCameraScanClick = {},
                 onEditClick = {}, onRequestDelete = {}, onToggleQuality = {},
                 onExpiDateClick = { _, _ -> },
-                onAddManualClick = {}, uiState = MainViewModel.UiState.Idle,
+                onAddManualClick = {}, uiState = MainViewModel.WmsReceiveState.Idle,
                 onReceiveClick = {},
                 onRetryClick = {},
                 onBackClick = {}
@@ -1118,7 +1118,7 @@ fun WmsReceivePreviewItems() {
                 onCameraScanClick = {},
                 onEditClick = {}, onRequestDelete = {}, onToggleQuality = {},
                 onExpiDateClick = { _, _ -> },
-                onAddManualClick = {}, uiState = MainViewModel.UiState.Idle,
+                onAddManualClick = {}, uiState = MainViewModel.WmsReceiveState.Idle,
                 onReceiveClick = {},
                 onRetryClick = {},
                 onBackClick = {}

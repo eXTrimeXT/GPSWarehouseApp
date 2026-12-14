@@ -1,6 +1,5 @@
 package com.gps.warehouse.ui.gps_screens.warehouse
 
-import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.WmsRequestDto
 import com.gps.warehouse.ui.components.ErrorStateView
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SearchAndFilterBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
@@ -42,7 +41,9 @@ fun WmsRequestsScreen(
     viewModel: MainViewModel
 ) {
     val context = LocalContext.current
-    val uiState by viewModel.uiState.collectAsState()
+
+    // новое состояние
+    val wmsRequestsState by viewModel.wmsRequestsState.collectAsState()
 
     // Сканер
     val scannerManager = remember { ScannerManager(context) }
@@ -70,47 +71,9 @@ fun WmsRequestsScreen(
         viewModel.loadWmsRequests()
     }
 
-    // === Обработка состояний успеха/ошибки от ViewModel ===
-    LaunchedEffect(uiState) {
-        when (val state = uiState) {
-            is MainViewModel.UiState.WmsRequestAccepted -> {
-                isProcessingAction = false
-                pendingActionType = null
-                requestForConfirmation = null
-                isResultSuccess = true
-                resultMessage = state.message ?: "Запрос успешно принят"
-                showResultDialog = true
-                selectedRequest = null
-                viewModel.resetWmsRequestActionState()
-            }
-            is MainViewModel.UiState.WmsRequestCancelled -> {
-                isProcessingAction = false
-                pendingActionType = null
-                requestForConfirmation = null
-                isResultSuccess = true
-                resultMessage = state.message ?: "Запрос отклонён"
-                showResultDialog = true
-                selectedRequest = null
-                viewModel.resetWmsRequestActionState()
-            }
-            is MainViewModel.UiState.Error -> {
-                if (selectedRequest != null && pendingActionType != null) {
-                    isProcessingAction = false
-                    pendingActionType = null
-                    isResultSuccess = false
-                    resultMessage = state.message
-                        .replace(Regex("<[^>]*>"), "")
-                        .trim()
-                        .ifEmpty { "Неизвестная ошибка" }
-                    showResultDialog = true
-                    selectedRequest = null
-                    viewModel.resetWmsRequestActionState()
-                }
-            }
-
-            else -> { Log.e("LaunchedEffect", "UiState do not work!") }
-        }
-    }
+    // ─── УДАЛЕНО: LaunchedEffect(uiState) для WmsRequestAccepted / WmsRequestCancelled / Error ───
+    // В новом MainViewModel cancelWmsRequest / acceptWmsRequest возвращают результат
+    // через коллбэк (Boolean, String?) -> Unit. Вся обработка — в onConfirm диалога.
 
     // Сканер
     LaunchedEffect(Unit) {
@@ -124,9 +87,7 @@ fun WmsRequestsScreen(
         }
     }
     DisposableEffect(Unit) {
-        onDispose {
-            scannerManager.release()
-        }
+        onDispose { scannerManager.release() }
     }
 
     // === ДИАЛОГ ДЕЙСТВИЙ С ЗАПРОСОМ (первый шаг) ===
@@ -135,10 +96,9 @@ fun WmsRequestsScreen(
             request = selectedRequest!!,
             onDismiss = { selectedRequest = null },
             onConfirm = { actionType ->
-                // Переносим запрос в "подтверждение" и закрываем первый диалог
                 requestForConfirmation = selectedRequest
                 pendingActionType = actionType
-                selectedRequest = null   // <-- ВАЖНО: закрываем первый диалог
+                selectedRequest = null
             }
         )
     }
@@ -161,7 +121,6 @@ fun WmsRequestsScreen(
                 isProcessingAction = true
 
                 val callback: (Boolean, String?) -> Unit = { success, message ->
-                    // Сбрасываем состояние ЗДЕСЬ, а не в LaunchedEffect(uiState)
                     isProcessingAction = false
                     pendingActionType = null
                     requestForConfirmation = null
@@ -181,9 +140,7 @@ fun WmsRequestsScreen(
     // === ДИАЛОГ РЕЗУЛЬТАТА ОПЕРАЦИИ (Успех / Ошибка) ===
     if (showResultDialog) {
         AlertDialog(
-            onDismissRequest = {
-                // Запрещаем закрытие по клику вне, чтобы пользователь явно нажал ОК
-            },
+            onDismissRequest = { /* запрещаем закрытие по клику вне */ },
             icon = {
                 Icon(
                     if (isResultSuccess) Icons.Default.CheckCircle else Icons.Default.Error,
@@ -198,27 +155,22 @@ fun WmsRequestsScreen(
                     fontWeight = FontWeight.SemiBold
                 )
             },
-            text = {
-                Text(resultMessage)
-            },
+            text = { Text(resultMessage) },
             confirmButton = {
                 Button(
                     onClick = {
                         showResultDialog = false
-                        // После закрытия диалога перезагружаем список запросов
                         viewModel.loadWmsRequests()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("OK")
-                }
+                ) { Text("OK") }
             }
         )
     }
 
     // Вызов чистого UI-компонента
     WmsRequestsContent(
-        uiState = uiState,
+        wmsRequestsState = wmsRequestsState,   // ← ИЗМЕНЕНИЕ
         searchQuery = searchQuery,
         onSearchQueryChange = { searchQuery = it },
         selectedStorage = selectedStorage,
@@ -229,7 +181,7 @@ fun WmsRequestsScreen(
         onIsIncomingSelected = { selectedIsIncoming = it },
         isFiltersExpanded = isFiltersExpanded,
         onToggleFilters = { isFiltersExpanded = !isFiltersExpanded },
-        onRequestClick = { selectedRequest = it },   // <-- только это
+        onRequestClick = { selectedRequest = it },
         onRetryClick = { viewModel.loadWmsRequests() },
         onBackClick = { navController.popBackStack() }
     )
@@ -238,7 +190,7 @@ fun WmsRequestsScreen(
 // ====================== ЧИСТЫЙ UI КОМПОНЕНТ ======================
 @Composable
 fun WmsRequestsContent(
-    uiState: MainViewModel.UiState,
+    wmsRequestsState: MainViewModel.WmsRequestsState,   // ← ИЗМЕНЕНИЕ
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     selectedStorage: String?,
@@ -249,24 +201,20 @@ fun WmsRequestsContent(
     onIsIncomingSelected: (String?) -> Unit,
     isFiltersExpanded: Boolean,
     onToggleFilters: () -> Unit,
-//    selectedRequest: WmsRequestDto?,
     onRequestClick: (WmsRequestDto) -> Unit,
-//    onDismissDialog: () -> Unit,
-//    onConfirmDialog: (String) -> Unit,
     onRetryClick: () -> Unit,
     onBackClick: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        MyCustomActionBar(onBackClick = onBackClick, text = "Складские запросы",
+        MyCustomActionBar(
+            onBackClick = onBackClick,
+            text = "Складские запросы",
             actionButton = {
                 IconButton(onClick = onRetryClick) {
-                    Icon(
-                        Icons.Default.Refresh,
-                        contentDescription = "Обновить экран"
-                    )
+                    Icon(Icons.Default.Refresh, contentDescription = "Обновить экран")
                 }
             }
-            )
+        )
 
         SearchAndFilterBar(
             searchQuery = searchQuery,
@@ -278,49 +226,29 @@ fun WmsRequestsContent(
             // Статус
             Text("Статус: ", style = MaterialTheme.typography.labelMedium)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(
-                    selected = selectedStatus == null,
-                    onClick = { onStatusSelected(null) },
-                    label = { Text("Все") },
-                    modifier = Modifier
-                )
-                FilterChip(
-                    selected = selectedStatus == "1",
-                    onClick = { onStatusSelected("1") },
-                    label = { Text("В ожидании") },
-                    modifier = Modifier
-                )
-                FilterChip(
-                    selected = selectedStatus == "0",
-                    onClick = { onStatusSelected("0") },
-                    label = { Text("Выполненные") },
-                    modifier = Modifier
-                )
+                FilterChip(selected = selectedStatus == null, onClick = { onStatusSelected(null) }, label = { Text("Все") })
+                FilterChip(selected = selectedStatus == "1", onClick = { onStatusSelected("1") }, label = { Text("В ожидании") })
+                FilterChip(selected = selectedStatus == "0", onClick = { onStatusSelected("0") }, label = { Text("Выполненные") })
             }
             Spacer(modifier = Modifier.height(8.dp))
 
             // Склад
-            if (uiState is MainViewModel.UiState.WmsRequestsLoaded) {
-                val storages =
-                    uiState.requests.map { it.fromStorage.trim() }.filter { it.isNotEmpty() }
-                        .distinct().sorted()
+            // ─── ИЗМЕНЕНИЕ: WmsRequestsState.Loaded ───
+            if (wmsRequestsState is MainViewModel.WmsRequestsState.Loaded) {
+                val storages = wmsRequestsState.requests
+                    .map { it.fromStorage.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .sorted()
                 if (storages.isNotEmpty()) {
                     Text("Склад отправления: ", style = MaterialTheme.typography.labelMedium)
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        FilterChip(
-                            selected = selectedStorage == null,
-                            onClick = { onStorageSelected(null) },
-                            label = { Text("Все склады") })
+                        FilterChip(selected = selectedStorage == null, onClick = { onStorageSelected(null) }, label = { Text("Все склады") })
                         storages.forEach { storage ->
-                            FilterChip(
-                                selected = selectedStorage == storage,
-                                onClick = { onStorageSelected(storage) },
-                                label = { Text(storage) })
+                            FilterChip(selected = selectedStorage == storage, onClick = { onStorageSelected(storage) }, label = { Text(storage) })
                         }
                     }
                 }
@@ -329,45 +257,34 @@ fun WmsRequestsContent(
 
             // Тип запроса
             Text("Тип запроса: ", style = MaterialTheme.typography.labelMedium)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                FilterChip(
-                    selected = selectedIsIncoming == null,
-                    onClick = { onIsIncomingSelected(null) },
-                    label = { Text("Все") },
-                    modifier = Modifier
-                )
-                FilterChip(
-                    selected = selectedIsIncoming == "0",
-                    onClick = { onIsIncomingSelected("0") },
-                    label = { Text("Исходящий") },
-                    modifier = Modifier
-                )
-                FilterChip(
-                    selected = selectedIsIncoming == "1",
-                    onClick = { onIsIncomingSelected("1") },
-                    label = { Text("Входящий") },
-                    modifier = Modifier
-                )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(selected = selectedIsIncoming == null, onClick = { onIsIncomingSelected(null) }, label = { Text("Все") })
+                FilterChip(selected = selectedIsIncoming == "0", onClick = { onIsIncomingSelected("0") }, label = { Text("Исходящий") })
+                FilterChip(selected = selectedIsIncoming == "1", onClick = { onIsIncomingSelected("1") }, label = { Text("Входящий") })
             }
         }
 
-        when (uiState) {
-            is MainViewModel.UiState.Loading -> {
+        // ─── ИЗМЕНЕНИЕ: when (wmsRequestsState) ───
+        when (wmsRequestsState) {
+            is MainViewModel.WmsRequestsState.Loading -> {
                 SplashLoadingScreen()
             }
-            is MainViewModel.UiState.Error -> ErrorStateView(message = uiState.message, onRetry = onRetryClick, modifier = Modifier.weight(1f))
-            is MainViewModel.UiState.WmsRequestsLoaded -> {
-                val allRequests = uiState.requests
+            is MainViewModel.WmsRequestsState.Error -> ErrorStateView(
+                message = wmsRequestsState.message,
+                onRetry = onRetryClick,
+                modifier = Modifier.weight(1f)
+            )
+            is MainViewModel.WmsRequestsState.Loaded -> {
+                val allRequests = wmsRequestsState.requests
                 val filteredRequests = allRequests.filter { request ->
                     val statusMatch = selectedStatus == null || request.isActive == selectedStatus
                     val cleanStorage = request.fromStorage.trim()
                     val storageMatch = selectedStorage == null || cleanStorage == selectedStorage.trim()
                     val typeMatch = selectedIsIncoming == null || request.isIncoming == selectedIsIncoming
                     val query = searchQuery.lowercase()
-                    val searchMatch = query.isEmpty() || request.material.lowercase().contains(query) || request.name.lowercase().contains(query)
+                    val searchMatch = query.isEmpty() ||
+                            request.material.lowercase().contains(query) ||
+                            request.name.lowercase().contains(query)
                     statusMatch && storageMatch && typeMatch && searchMatch
                 }
 
@@ -375,7 +292,14 @@ fun WmsRequestsContent(
                     Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(if (allRequests.isEmpty()) "Запросов нет" else "Нет запросов по фильтрам")
-                            if (allRequests.isNotEmpty()) TextButton(onClick = { onSearchQueryChange(""); onStorageSelected(null); onStatusSelected(null); onIsIncomingSelected(null) }) { Text("Сбросить фильтры") }
+                            if (allRequests.isNotEmpty()) {
+                                TextButton(onClick = {
+                                    onSearchQueryChange("")
+                                    onStorageSelected(null)
+                                    onStatusSelected(null)
+                                    onIsIncomingSelected(null)
+                                }) { Text("Сбросить фильтры") }
+                            }
                         }
                     }
                 } else {
@@ -399,13 +323,11 @@ fun WmsRequestsContent(
                     }
                 }
             }
-            is MainViewModel.UiState.Idle -> {
-                // Показываем пустой экран или лоадер только один раз, не бесконечно
+            is MainViewModel.WmsRequestsState.Idle -> {
                 Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
                     Text("Ожидание данных...")
                 }
             }
-            else -> { SplashLoadingScreen() }
         }
     }
 }
@@ -414,9 +336,7 @@ fun WmsRequestsContent(
 @Composable
 fun WmsRequestCard(request: WmsRequestDto, onClick: () -> Unit) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(Modifier.clickable(onClick = onClick)),
+        modifier = Modifier.fillMaxWidth().then(Modifier.clickable(onClick = onClick)),
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -486,10 +406,8 @@ fun WmsRequestCard(request: WmsRequestDto, onClick: () -> Unit) {
                         text = if (request.isIncoming == "0") "Исходящий" else "Входящий",
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (request.isIncoming == "0")
-                            MaterialTheme.colorScheme.error
-                        else
-                            MaterialTheme.colorScheme.primary,
+                        color = if (request.isIncoming == "0") MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(8.dp).wrapContentWidth()
                     )
                     Icon(
@@ -525,7 +443,11 @@ fun WmsRequestActionDialog(
                 Text("Материал: ${request.material}", style = MaterialTheme.typography.bodyMedium)
                 Text("Наименование: ${request.name}", style = MaterialTheme.typography.bodyMedium)
                 Text("Количество: ${request.qty}", style = MaterialTheme.typography.bodyMedium)
-                Text("Откуда: ${request.fromStorage} → Куда: ${request.toStorage}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Откуда: ${request.fromStorage} → Куда: ${request.toStorage}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         },
         confirmButton = {
@@ -534,15 +456,11 @@ fun WmsRequestActionDialog(
                     onClick = { onConfirm("cancel") },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) { Text("Отклонить") }
-//                if (request.isIncoming == "1") {
-                    Button(onClick = { onConfirm("accept") }) { Text("Принять") }
-//                }
+                Button(onClick = { onConfirm("accept") }) { Text("Принять") }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Закрыть")
-            }
+            TextButton(onClick = onDismiss) { Text("Закрыть") }
         }
     )
 }
@@ -551,19 +469,15 @@ fun WmsRequestActionDialog(
 @Composable
 fun ConfirmWmsRequestActionDialog(
     request: WmsRequestDto,
-    actionType: String,                     // "accept" или "cancel"
-    isProcessing: Boolean,                  // идёт ли запрос прямо сейчас
+    actionType: String,
+    isProcessing: Boolean,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
     val isAccept = actionType == "accept"
     val actionLabel = if (isAccept) "принять" else "отклонить"
     val actionLabelRu = if (isAccept) "Принять" else "Отклонить"
-    val accentColor = if (isAccept) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.error
-    }
+    val accentColor = if (isAccept) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
 
     AlertDialog(
         onDismissRequest = { if (!isProcessing) onDismiss() },
@@ -575,12 +489,7 @@ fun ConfirmWmsRequestActionDialog(
                 modifier = Modifier.size(48.dp)
             )
         },
-        title = {
-            Text(
-                text = "Подтверждение",
-                fontWeight = FontWeight.SemiBold
-            )
-        },
+        title = { Text(text = "Подтверждение", fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -588,9 +497,7 @@ fun ConfirmWmsRequestActionDialog(
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    ),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -634,13 +541,10 @@ fun ConfirmWmsRequestActionDialog(
             Button(
                 onClick = onConfirm,
                 enabled = !isProcessing,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accentColor
-                ),
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                 modifier = Modifier.height(48.dp)
             ) {
                 if (isProcessing) {
-                    // Для кнопок лучше оставить CircularProgressIndicator, а не SplashLoadingScreen
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
@@ -656,9 +560,7 @@ fun ConfirmWmsRequestActionDialog(
                 onClick = onDismiss,
                 enabled = !isProcessing,
                 modifier = Modifier.height(48.dp)
-            ) {
-                Text("Отмена")
-            }
+            ) { Text("Отмена") }
         }
     )
 }
@@ -684,7 +586,7 @@ fun WmsRequestsPreviewWithFilters() {
     MaterialTheme {
         Surface {
             WmsRequestsContent(
-                uiState = MainViewModel.UiState.WmsRequestsLoaded(fakeRequests),
+                wmsRequestsState = MainViewModel.WmsRequestsState.Loaded(fakeRequests),
                 searchQuery = "TEST",
                 onSearchQueryChange = {},
                 selectedStorage = null,
@@ -695,10 +597,7 @@ fun WmsRequestsPreviewWithFilters() {
                 onIsIncomingSelected = {},
                 isFiltersExpanded = true,
                 onToggleFilters = {},
-//                selectedRequest = fakeRequests.first(),
                 onRequestClick = {},
-//                onDismissDialog = {},
-//                onConfirmDialog = {},
                 onRetryClick = {},
                 onBackClick = {}
             )
@@ -706,10 +605,9 @@ fun WmsRequestsPreviewWithFilters() {
     }
 }
 
-
 @Preview
 @Composable
-fun WmsRequestActionDialogPreview(){
+fun WmsRequestActionDialogPreview() {
     WmsRequestActionDialog(
         request = WmsRequestDto(
             id = "34", fromId = "gw07015370", userAccept = null,

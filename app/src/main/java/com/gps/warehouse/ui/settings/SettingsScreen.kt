@@ -21,7 +21,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.BmListDto
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.AppIconCow
 import com.gps.warehouse.ui.components.AppIconProd
 import com.gps.warehouse.ui.components.AppIconTest
@@ -118,7 +118,7 @@ fun SettingsScreen(
 //
 //            Toast.makeText(
 //                context,
-//                "Среда сохранена. Изменения вступят в силу силу при следующем входе!",
+//                "Среда сохранена. Изменения вступят в силу при следующем входе!",
 //                Toast.LENGTH_LONG
 //            ).show()
 //        },

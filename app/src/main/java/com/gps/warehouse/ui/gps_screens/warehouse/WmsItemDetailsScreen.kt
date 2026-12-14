@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.gps.warehouse.data.remote.gps_dto.TopologyDto
 import com.gps.warehouse.data.remote.gps_dto.WmsItemDto
-import com.gps.warehouse.ui.MainViewModel
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.CameraScannerDialog
 import com.gps.warehouse.ui.components.ChangeTopologyDialog
 import com.gps.warehouse.ui.components.ErrorStateView
@@ -76,7 +76,8 @@ fun WmsItemDetailsScreen(
     mainViewModel: MainViewModel
 ) {
     val context = LocalContext.current
-    val uiState by mainViewModel.uiState.collectAsState()
+    val wmsState by mainViewModel.wmsState.collectAsState()
+    val wmsMoveState by mainViewModel.wmsMoveState.collectAsState()
     val topologies by mainViewModel.topologies.collectAsState()
 
     // === Режим редактирования ===
@@ -101,8 +102,8 @@ fun WmsItemDetailsScreen(
     val scannerManager = remember { ScannerManager(context) }
 
     // Ищем элемент в ТЕКУЩЕМ состоянии
-    val currentItem: WmsItemDto? = remember(uiState, material, storageId) {
-        (uiState as? MainViewModel.UiState.WmsLoaded)?.items?.find {
+    val currentItem: WmsItemDto? = remember(wmsState, material, storageId) {
+        (wmsState as? MainViewModel.WmsState.Loaded)?.items?.find {
             it.material == material && it.storageId.toString() == storageId
         }
     }
@@ -126,149 +127,6 @@ fun WmsItemDetailsScreen(
     LaunchedEffect(item?.position) {
         item?.position?.let { activeItemPositions = it }
     }
-
-
-    // Сканирование топологии и склада
-//    LaunchedEffect(Unit) {
-//        scannerManager.barcodeFlow.collect { scannedData ->
-//            if (scannedData.isEmpty()) return@collect
-//            val scannedCode = scannedData.trim()
-//
-//            when {
-//                showMoveDialog -> {
-//                    Log.d(TAG, "Move scan: $scannedCode")
-//                    targetStorage = scannedCode
-//                    moveError = null
-//                    Toast.makeText(context, "Склад: $scannedCode", Toast.LENGTH_SHORT).show()
-//                }
-//
-//                showChangeTopologyDialog -> {
-//                    val matched = topologies.find {
-//                        it.positionScan.equals(scannedCode, ignoreCase = true)
-//                    }
-//                    Log.d(TAG, "Topology scan: $scannedCode, matched=${matched?.position}")
-//
-//                    if (matched != null) {
-//                        if (dialogSelectedTopologies.any { it.id == matched.id }) {
-//                            dialogSelectedTopologies = dialogSelectedTopologies.filter { it.id != matched.id }
-//                            Toast.makeText(context, "Топология ${matched.position} удалена", Toast.LENGTH_SHORT).show()
-//                        } else {
-//                            dialogSelectedTopologies = dialogSelectedTopologies + matched
-//                            Toast.makeText(context, "Топология ${matched.position} добавлена", Toast.LENGTH_SHORT).show()
-//                        }
-//                    } else {
-//                        Toast.makeText(context, "Позиция '$scannedCode' не найдена на этом складе", Toast.LENGTH_LONG).show()
-//                    }
-//                }
-//            }
-//        }
-//    }
-
-    // Сканирование топологии и склада
-//    LaunchedEffect(Unit) {
-//        scannerManager.barcodeFlow.collect { scannedData ->
-//            if (scannedData.isEmpty()) return@collect
-//            val scannedCode = scannedData.trim()
-//
-//            when {
-//                showMoveDialog -> {
-//                    Log.d(TAG, "Move scan: $scannedCode")
-//                    targetStorage = scannedCode
-//                    moveError = null
-//                    Toast.makeText(context, "Склад: $scannedCode", Toast.LENGTH_SHORT).show()
-//                }
-//
-//                showChangeTopologyDialog -> {
-//                    val matched = topologies.find {
-//                        it.positionScan.equals(scannedCode, ignoreCase = true)
-//                    }
-//                    Log.d(TAG, "Topology scan (dialog): $scannedCode, matched=${matched?.position}")
-//
-//                    if (matched != null) {
-//                        if (dialogSelectedTopologies.any { it.id == matched.id }) {
-//                            dialogSelectedTopologies = dialogSelectedTopologies.filter { it.id != matched.id }
-//                            Toast.makeText(context, "Топология ${matched.position} удалена", Toast.LENGTH_SHORT).show()
-//                        } else {
-//                            dialogSelectedTopologies = dialogSelectedTopologies + matched
-//                            Toast.makeText(context, "Топология ${matched.position} добавлена", Toast.LENGTH_SHORT).show()
-//                        }
-//                    } else {
-//                        Toast.makeText(context, "Позиция '$scannedCode' не найдена на этом складе", Toast.LENGTH_LONG).show()
-//                    }
-//                }
-//
-//                else -> {
-//                    // Сканирование топологии без открытого диалога (быстрое обновление)
-//                    val matched = topologies.find {
-//                        it.positionScan.equals(scannedCode, ignoreCase = true)
-//                    }
-//                    Log.d(TAG, "Topology scan (no dialog): $scannedCode, matched=${matched?.position}")
-//
-//                    if (matched != null) {
-//                        val currentPositions = (if (isEditing) editState?.position else item?.position) ?: emptyList()
-//                        val isAlreadyAssigned = currentPositions.contains(matched.position)
-//
-//                        if (isEditing) {
-//                            // Если включен режим редактирования, обновляем локальное состояние editState
-//                            val currentIds = editState?.positionId ?: emptyList()
-//                            val newPositions = if (isAlreadyAssigned) {
-//                                currentPositions.filter { it != matched.position }
-//                            } else {
-//                                currentPositions + matched.position
-//                            }
-//                            val newIds = if (isAlreadyAssigned) {
-//                                currentIds.filter { it != (matched.id.toIntOrNull() ?: 0) }
-//                            } else {
-//                                currentIds + (matched.id.toIntOrNull() ?: 0)
-//                            }
-//
-//                            // Логично, что материала без имени быть не может
-//                            if (item?.material != null)
-//                            editState = editState?.copy(
-//                                position = newPositions,
-//                                positionId = newIds
-//                            ) ?: WmsEditState(
-//                                material = item.material,
-//                                position = newPositions,
-//                                positionId = newIds,
-//                                qty = item.qty.toInt().toString(),
-//                                min = item.min.toString(),
-//                                max = item.max.toString()
-//                            )
-//
-//                            Toast.makeText(context, "Топология ${matched.position} ${if (isAlreadyAssigned) "удалена" else "добавлена"} (нажмите 'Сохранить')", Toast.LENGTH_SHORT).show()
-//                        } else {
-//                            // Если режим редактирования выключен, сразу отправляем запрос на обновление через API
-//                            val currentTopologies = topologies.filter { currentPositions.contains(it.position) }
-//                            val newSelectedTopologies = if (isAlreadyAssigned) {
-//                                currentTopologies.filter { it.id != matched.id }
-//                            } else {
-//                                currentTopologies + matched
-//                            }
-//
-//                            if (item != null) {
-//                                saveTopologyChange(
-//                                    item = item,
-//                                    selectedTopologies = newSelectedTopologies,
-//                                    context = context,
-//                                    mainViewModel = mainViewModel,
-//                                    onSuccess = {
-//                                        Toast.makeText(
-//                                            context,
-//                                            "Топология ${matched.position} ${if (isAlreadyAssigned) "удалена" else "добавлена"}",
-//                                            Toast.LENGTH_SHORT
-//                                        ).show()
-//                                    }
-//                                )
-//                            }
-//                        }
-//                    } else {
-//                        Toast.makeText(context, "Позиция '$scannedCode' не найдена на этом складе", Toast.LENGTH_LONG).show()
-//                    }
-//                }
-//            }
-//        }
-//    }
 
     // Сканирование топологии и склада
     LaunchedEffect(Unit) {
@@ -390,8 +248,13 @@ fun WmsItemDetailsScreen(
     }
 
     // Инициализация editState когда item и topologies загружены
+//    LaunchedEffect(item, topologies) {
+//        if (item != null && isEditing) {
+//            editState = WmsEditState.fromItem(item)
+//        }
+//    }
     LaunchedEffect(item, topologies) {
-        if (item != null && isEditing) {
+        if (item != null && isEditing && editState == null) {
             editState = WmsEditState.fromItem(item)
         }
     }
@@ -424,24 +287,26 @@ fun WmsItemDetailsScreen(
     }
 
     // Реакция на результат перемещения
-    LaunchedEffect(uiState) {
+    LaunchedEffect(wmsMoveState) {
         if (!showMoveDialog) return@LaunchedEffect
-        when (val s = uiState) {
-            is MainViewModel.UiState.WmsMoveSuccess -> showMoveSuccess = true
-            is MainViewModel.UiState.Error -> moveError = s.message
+        when (val s = wmsMoveState) {
+            is MainViewModel.WmsMoveState.Success -> showMoveSuccess = true
+            is MainViewModel.WmsMoveState.Error -> moveError = s.message
             else -> Unit
         }
     }
 
     // Экран ошибки показываем ТОЛЬКО если данных реально нет
     if (item == null) {
-        when (uiState) {
-            is MainViewModel.UiState.Loading -> {
+        when (wmsState) {
+            is MainViewModel.WmsState.Loading -> {
                 SplashLoadingScreen()
             }
+            // TODO: проверить логику retry
             else -> ErrorStateView(
                 message = "Материал не найден",
-                onRetry = { navController.popBackStack() },
+//                onRetry = { navController.popBackStack() },
+                onRetry = { mainViewModel.loadWmsData() },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -543,11 +408,11 @@ fun WmsItemDetailsScreen(
             itemToMove = item,
             moveQty = moveQty,
             targetStorage = targetStorage,
-            isLoading = uiState is MainViewModel.UiState.Loading && !showMoveSuccess,
+            isLoading = wmsMoveState is MainViewModel.WmsMoveState.Loading && !showMoveSuccess,
             isSuccess = showMoveSuccess,
             errorMessage = moveError,
             onDismissRequest = {
-                if (!showMoveSuccess && uiState !is MainViewModel.UiState.Loading) {
+                if (!showMoveSuccess && wmsMoveState !is MainViewModel.WmsMoveState.Loading) {
                     showMoveDialog = false
                     moveError = null
                 }
