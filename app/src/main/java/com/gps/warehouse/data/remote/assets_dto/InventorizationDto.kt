@@ -2,23 +2,60 @@ package com.gps.warehouse.data.remote.assets_dto
 
 import com.google.gson.annotations.SerializedName
 
+data class DepartmentItemDto(
+    @SerializedName("code") val code: String,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("shortname") val shortname: String? = null,
+    @SerializedName("display") val display: String? = null,   // shortname ?: code
+)
+
+data class MaterialClassItemDto(
+    @SerializedName("code") val code: String,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("shortname") val shortname: String? = null,
+    @SerializedName("display") val display: String? = null,
+)
+
+data class AssetTypeItemDto(
+    @SerializedName("id") val id: Int? = null,
+    @SerializedName("code") val code: String,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("name_en") val nameEn: String? = null,
+    @SerializedName("display") val display: String? = null,
+)
+
 data class InventorizationSessionDto(
     @SerializedName("session_id") val sessionId: Int,
     @SerializedName("asset_type_id") val assetTypeId: Int?,
-    @SerializedName("department_codes") val departmentCodes: String?,
 
-    // === НОВЫЕ ОТДЕЛЬНЫЕ ПОЛЯ ===
-    @SerializedName("department_name") val departmentName: String?,
-    @SerializedName("department_shortname") val departmentShortname: String?,
-    @SerializedName("material_class_name") val materialClassName: String?,
-    @SerializedName("material_class_code") val materialClassCode: String?,
-    @SerializedName("asset_type_display_name") val assetTypeDisplayName: String?,
+    // === СТАРЫЕ (deprecated) ===
+    @SerializedName("department_codes") val departmentCodes: String? = null,
+    @SerializedName("department_name") val departmentName: String? = null,
+    @SerializedName("department_shortname") val departmentShortname: String? = null,
 
-    // Старое поле (для обратной совместимости)
-    @SerializedName("asset_type_name") val assetTypeName: String?,
-    @SerializedName("asset_type_en_name") val assetTypeEnName: String?,
+    // === НОВЫЕ ===
+    @SerializedName("departments") val departments: List<DepartmentItemDto> = emptyList(),
+    @SerializedName("departments_count") val departmentsCount: Int = 0,
+    @SerializedName("department_display") val departmentDisplay: String? = null,
 
-    val status: String,
+    // === НОВОЕ ===
+    @SerializedName("material_classes") val materialClasses: List<MaterialClassItemDto> = emptyList(),
+    @SerializedName("material_classes_count") val materialClassesCount: Int = 0,
+    @SerializedName("material_class_display") val materialClassDisplay: String? = null,
+
+    // === НОВОЕ ===
+    @SerializedName("asset_types") val assetTypes: List<AssetTypeItemDto> = emptyList(),
+    @SerializedName("asset_types_count") val assetTypesCount: Int = 0,
+    @SerializedName("asset_type_display") val assetTypeDisplay: String? = null,
+
+    @SerializedName("material_class_name") val materialClassName: String? = null,
+    @SerializedName("material_class_code") val materialClassCode: String? = null,
+    @SerializedName("asset_type_display_name") val assetTypeDisplayName: String? = null,
+
+    @SerializedName("asset_type_name") val assetTypeName: String? = null,
+    @SerializedName("asset_type_en_name") val assetTypeEnName: String? = null,
+
+    @SerializedName("status") val status: String,
     @SerializedName("status_ru") val statusRu: String,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("start_date") val startDate: String? = null,
@@ -27,7 +64,7 @@ data class InventorizationSessionDto(
     @SerializedName("created_by_full_name") val createdByFullName: String? = null,
     @SerializedName("closed_by") val closedBy: String? = null,
     @SerializedName("closed_by_full_name") val closedByFullName: String? = null,
-    @SerializedName("subject_to_inventory") val subjectToInventory: Boolean? = null
+    @SerializedName("subject_to_inventory") val subjectToInventory: Boolean? = null,
 )
 
 data class InventorizationItemDto(
@@ -84,14 +121,6 @@ data class InventorizationTaskStatusDto(
     @SerializedName("updated_at") val updatedAt: String
 )
 
-data class InventorizationTaskParametersDto(
-    @SerializedName("asset_type_ids") val assetTypeIds: List<Int>?,
-    @SerializedName("department_codes") val departmentCodes: List<String>?,
-    @SerializedName("material_classes") val materialClasses: List<String>?,
-    @SerializedName("start_date") val startDate: String?,
-    @SerializedName("end_date") val endDate: String?
-)
-
 data class InventorizationSessionObj(
     @SerializedName("asset_type_ids") val assetTypeIds: List<Int>? = null,
     @SerializedName("department_codes") val departmentCodes: List<String>? = null,
@@ -99,4 +128,37 @@ data class InventorizationSessionObj(
     @SerializedName("start_date") val startDate: String? = null,
     @SerializedName("end_date") val endDate: String? = null,
     @SerializedName("subject_to_inventory") val subjectToInventory: Boolean = false,
+)
+
+
+data class TaskAssetTypeItemDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("name_en") val nameEn: String? = null,
+    @SerializedName("display") val display: String? = null,
+)
+
+data class TaskMaterialClassItemDto(
+    @SerializedName("code") val code: String,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("shortname") val shortname: String? = null,
+    @SerializedName("display") val display: String? = null,
+)
+
+data class InventorizationTaskParametersDto(
+    @SerializedName("asset_type_ids") val assetTypeIds: List<Int>? = null,
+    @SerializedName("department_codes") val departmentCodes: List<String>? = null,
+    @SerializedName("material_classes_raw") val materialClassesRaw: List<String>? = null,
+
+    @SerializedName("asset_types") val assetTypes: List<TaskAssetTypeItemDto> = emptyList(),
+    @SerializedName("departments") val departments: List<DepartmentItemDto> = emptyList(),
+    @SerializedName("material_classes") val materialClasses: List<TaskMaterialClassItemDto> = emptyList(),
+
+    @SerializedName("start_date") val startDate: String? = null,
+    @SerializedName("end_date") val endDate: String? = null,
+    @SerializedName("subject_to_inventory") val subjectToInventory: Boolean? = null,
+    @SerializedName("creator_role") val creatorRole: String? = null,
+    @SerializedName("type") val type: String? = null,
+    @SerializedName("file_name") val fileName: String? = null,
+    @SerializedName("sheet_names") val sheetNames: List<String>? = null,
 )

@@ -1,6 +1,5 @@
 package com.gps.warehouse.ui.assets_screens.inventory
 
-import android.annotation.SuppressLint
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -11,7 +10,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.MergeType
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -63,6 +62,13 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import com.gps.warehouse.data.remote.assets_dto.AssetTypeItemDto
+import com.gps.warehouse.data.remote.assets_dto.DepartmentItemDto
+import com.gps.warehouse.data.remote.assets_dto.MaterialClassItemDto
+import com.gps.warehouse.ui.assets_screens.assets.getIconForType
 
 // ==================== SCREEN: Логика + Навигация ====================
 @OptIn(ExperimentalMaterial3Api::class)
@@ -527,7 +533,9 @@ fun InventorizationSessionsContent(
                                     modifier = Modifier.align(Alignment.Center)
                                 )
                                 if (currentStatus == "processing" || currentStatus == "pending") {
-                                    Badge(modifier = Modifier.size(8.dp).align(Alignment.TopEnd))
+                                    Badge(modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd))
                                 }
                             }
                         }
@@ -773,181 +781,836 @@ fun InventorizationSessionsContent(
 }
 
 // ==================== КАРТОЧКА СЕССИИ (ОБНОВЛЁННАЯ) ====================
+//@Composable
+//fun SessionCard(session: InventorizationSessionDto, onClick: () -> Unit) {
+//    val (statusContainer, statusContent, statusIcon) = when (session.status) {
+//        "pending" -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.outline, Icons.Default.Pending)
+//        "in_progress" -> Triple(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Icons.Default.Sync)
+//        "completed" -> Triple(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Icons.Default.CheckCircle)
+//        else -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, Icons.Default.Inventory2)
+//    }
+//
+//    Card(
+//        modifier = Modifier
+//            .fillMaxWidth()
+//            .clickable(onClick = onClick),
+//        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+//        shape = RoundedCornerShape(12.dp)
+//    ) {
+//        Column(modifier = Modifier.padding(12.dp)) {
+//            // === ШАПКА ===
+//            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+//                Surface(shape = RoundedCornerShape(8.dp), color = statusContainer, modifier = Modifier.size(36.dp)) {
+//                    Box(contentAlignment = Alignment.Center) {
+//                        Icon(imageVector = statusIcon, contentDescription = null, modifier = Modifier.size(20.dp), tint = statusContent)
+//                    }
+//                }
+//                Spacer(Modifier.width(10.dp))
+//                Text(
+//                    text = "Сессия #${session.sessionId}",
+//                    style = MaterialTheme.typography.titleMedium,
+//                    fontWeight = FontWeight.SemiBold,
+//                    modifier = Modifier.weight(1f),
+//                    maxLines = 1,
+//                    overflow = TextOverflow.Ellipsis
+//                )
+//                Surface(shape = RoundedCornerShape(6.dp), color = statusContainer) {
+//                    Text(
+//                        text = session.statusRu,
+//                        style = MaterialTheme.typography.labelSmall,
+//                        fontWeight = FontWeight.Bold,
+//                        color = statusContent,
+//                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+//                    )
+//                }
+//            }
+//
+//            Spacer(Modifier.height(10.dp))
+//            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+//            Spacer(Modifier.height(10.dp))
+//
+//            // TODO: Добавить поле subject_to_inventory
+//            // === Флаг "Подлежит инвентаризации" ===
+//            val subject = session.subjectToInventory ?: false
+//            Spacer(Modifier.height(8.dp))
+//            Row(verticalAlignment = Alignment.CenterVertically) {
+//                Icon(
+//                    imageVector = if (subject) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+//                    contentDescription = null,
+//                    tint = if (subject) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+//                    modifier = Modifier.size(16.dp)
+//                )
+//                Spacer(Modifier.width(6.dp))
+//                Text(
+//                    text = if (subject) "Подлежит описи инвентаризации" else "Не подлежит описи инвентаризации",
+//                    style = MaterialTheme.typography.labelSmall,
+//                    color = if (subject) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+//                )
+//            }
+//
+//            Spacer(Modifier.height(10.dp))
+//            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+//            Spacer(Modifier.height(10.dp))
+//
+//            // === БЛОК: Департамент / Класс / Тип (БЕЗ ПАРСИНГА) ===
+//            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+//                // Департамент (shortname + name)
+//                CompactInfoRow(
+//                    icon = Icons.Outlined.AccountTree,
+////                    label = "Департамент",
+//                    label = "",
+//                    name = session.departmentName?.takeIf { it.isNotBlank() },
+//                    code = session.departmentCodes?.takeIf { it.isNotBlank() },
+//                    shortName = session.departmentShortname?.takeIf { it.isNotBlank() }
+//                )
+//
+//                // Класс SAP
+//                CompactInfoRow(
+//                    icon = Icons.AutoMirrored.Filled.Label,
+//                    label = "Класс SAP",
+//                    name = session.materialClassName?.takeIf { it.isNotBlank() },
+//                    code = session.materialClassCode?.takeIf { it.isNotBlank() },
+//                )
+//
+//                // Тип актива
+//                CompactInfoRow(
+//                    icon = Icons.Outlined.Category,
+//                    label = "Тип",
+//                    name = session.assetTypeDisplayName?.takeIf { it.isNotBlank() } ?: "—"
+//                )
+//            }
+//
+//            Spacer(Modifier.height(10.dp))
+//            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+//            Spacer(Modifier.height(10.dp))
+//
+//            // === СОЗДАЛ / ЗАКРЫЛ ===
+//            // Показываем блок, только если есть хотя бы одно имя
+//            if (!session.createdByFullName.isNullOrBlank() || !session.closedByFullName.isNullOrBlank()) {
+//                Spacer(Modifier.height(10.dp))
+//                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+//                Spacer(Modifier.height(10.dp))
+//
+//                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+//                    // Создал
+//                    session.createdByFullName?.takeIf { it.isNotBlank() }?.let { creator ->
+//                        Row(verticalAlignment = Alignment.CenterVertically) {
+//                            Icon(
+//                                imageVector = Icons.Default.PersonAdd,
+//                                contentDescription = null,
+//                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+//                                modifier = Modifier.size(16.dp)
+//                            )
+//                            Spacer(Modifier.width(6.dp))
+//                            Text(
+//                                text = "Создал: $creator",
+//                                style = MaterialTheme.typography.labelSmall,
+//                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+//                                maxLines = 1,
+//                                overflow = TextOverflow.Ellipsis
+//                            )
+//                        }
+//                    }
+//
+//                    // Закрыл (только если сессия завершена)
+//                    session.closedByFullName?.takeIf { it.isNotBlank() }?.let { closer ->
+//                        Row(verticalAlignment = Alignment.CenterVertically) {
+//                            Icon(
+//                                imageVector = Icons.Default.PersonRemove, // или Icons.Default.CheckCircle
+//                                contentDescription = null,
+//                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+//                                modifier = Modifier.size(16.dp)
+//                            )
+//                            Spacer(Modifier.width(6.dp))
+//                            Text(
+//                                text = "Закрыл: $closer",
+//                                style = MaterialTheme.typography.labelSmall,
+//                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+//                                maxLines = 1,
+//                                overflow = TextOverflow.Ellipsis
+//                            )
+//                        }
+//                    }
+//                }
+//
+//                Spacer(Modifier.height(10.dp))
+//                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+//                Spacer(Modifier.height(10.dp))
+//            }
+//
+//            // === НИЗ: Даты + стрелка ===
+//            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+//                Column(modifier = Modifier.weight(1f)) {
+//                    Row(verticalAlignment = Alignment.CenterVertically) {
+//                        Icon(Icons.Outlined.CalendarToday, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
+//                        Spacer(Modifier.width(6.dp))
+//                        Text(text = "с ${session.startDate?.formatIsoToReadable() ?: "—"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+//                    }
+//                    Spacer(Modifier.height(2.dp))
+//                    Row(verticalAlignment = Alignment.CenterVertically) {
+//                        Icon(Icons.Outlined.Event, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
+//                        Spacer(Modifier.width(6.dp))
+//                        Text(text = "по ${session.endDate?.formatIsoToReadable() ?: "—"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+//                    }
+//                }
+//                Icon(Icons.Default.ChevronRight, "Открыть", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+//            }
+//        }
+//    }
+//}
+
+
 @Composable
-fun SessionCard(session: InventorizationSessionDto, onClick: () -> Unit) {
+fun SessionCard(
+    session: InventorizationSessionDto,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // === Статус ===
     val (statusContainer, statusContent, statusIcon) = when (session.status) {
-        "pending" -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.outline, Icons.Default.Pending)
-        "in_progress" -> Triple(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Icons.Default.Sync)
-        "completed" -> Triple(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Icons.Default.CheckCircle)
-        else -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, Icons.Default.Inventory2)
+        "pending" -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.outline,
+            Icons.Default.Pending,
+        )
+        "in_progress" -> Triple(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+            Icons.Default.Sync,
+        )
+        "completed" -> Triple(
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+            Icons.Default.CheckCircle,
+        )
+        else -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            Icons.Default.Inventory2,
+        )
     }
 
+    val isCompleted = session.status == "completed"
+    val isInProgress = session.status == "in_progress"
+
+    // === Департаменты ===
+    // DTO теперь имеет: departments (List<DepartmentItemDto>),
+    // departmentsCount (Int, default = 0),
+    // departmentDisplay (String?, default = null),
+    // departmentName / departmentShortname (deprecated, default = null).
+    //
+    // Бэкенд возвращает departments (список) — используем их.
+    // departmentDisplay / departmentsCount / departmentName / departmentShortname — fallback.
+
+    val departments: List<DepartmentItemDto> = when {
+        session.departments.isNotEmpty() -> session.departments
+        // fallback: если departments пуст, но есть старые поля — построим хотя бы один
+        !session.departmentCodes.isNullOrBlank() && !session.departmentShortname.isNullOrBlank() ->
+            listOf(
+                DepartmentItemDto(
+                    code = session.departmentCodes,
+                    name = session.departmentName,
+                    shortname = session.departmentShortname,
+                )
+            )
+        !session.departmentCodes.isNullOrBlank() ->
+            listOf(
+                DepartmentItemDto(
+                    code = session.departmentCodes,
+                    name = session.departmentName,
+                    shortname = session.departmentShortname,
+                )
+            )
+        else -> emptyList()
+    }
+
+    val departmentsCount = if (departments.isNotEmpty()) departments.size
+    else session.departmentsCount.takeIf { it > 0 }
+        ?: 0
+
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(12.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            // === ШАПКА ===
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(8.dp), color = statusContainer, modifier = Modifier.size(36.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
+
+            // ========================================================
+            // 1. ШАПКА: статус + #ID + подзаголовок + бейджи
+            // ========================================================
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = statusContainer,
+                    modifier = Modifier.size(36.dp),
+                ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(imageVector = statusIcon, contentDescription = null, modifier = Modifier.size(20.dp), tint = statusContent)
+                        Icon(
+                            imageVector = statusIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = statusContent,
+                        )
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Сессия #${session.sessionId}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Surface(shape = RoundedCornerShape(6.dp), color = statusContainer) {
+
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = session.statusRu,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = statusContent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        text = "Сессия #${session.sessionId}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // Подзаголовок: asset_type_display_name (если есть)
+                    val subtitle = session.assetTypeDisplayName?.takeIf { it.isNotBlank() }
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (session.subjectToInventory == true) {
+                        SubjectBadge()
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = statusContainer,
+                    ) {
+                        Text(
+                            text = session.statusRu,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = statusContent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
+            Spacer(Modifier.height(10.dp))
+
+            // ========================================================
+            // 2. ДЕПАРТАМЕНТЫ
+            // ========================================================
+            if (departments.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        Icons.Outlined.AccountTree,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (departmentsCount == 1)
+                            "Департамент"
+                        else
+                            "Департаменты ($departmentsCount)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
+                Spacer(Modifier.height(6.dp))
 
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            Spacer(Modifier.height(10.dp))
-
-            // TODO: Добавить поле subject_to_inventory
-            // === Флаг "Подлежит инвентаризации" ===
-            val subject = session.subjectToInventory ?: false
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = if (subject) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                    contentDescription = null,
-                    tint = if (subject) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (subject) "Подлежит описи инвентаризации" else "Не подлежит описи инвентаризации",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (subject) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            Spacer(Modifier.height(10.dp))
-
-            // === БЛОК: Департамент / Класс / Тип (БЕЗ ПАРСИНГА) ===
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Департамент (shortname + name)
-                CompactInfoRow(
-                    icon = Icons.Outlined.AccountTree,
-//                    label = "Департамент",
-                    label = "",
-                    name = session.departmentName?.takeIf { it.isNotBlank() },
-                    code = session.departmentCodes?.takeIf { it.isNotBlank() },
-                    shortName = session.departmentShortname?.takeIf { it.isNotBlank() }
-                )
-
-                // Класс SAP
-                CompactInfoRow(
-                    icon = Icons.AutoMirrored.Filled.Label,
-                    label = "Класс SAP",
-                    name = session.materialClassName?.takeIf { it.isNotBlank() },
-                    code = session.materialClassCode?.takeIf { it.isNotBlank() },
-                )
-
-                // Тип актива
-                CompactInfoRow(
-                    icon = Icons.Outlined.Category,
-                    label = "Тип",
-                    name = session.assetTypeDisplayName?.takeIf { it.isNotBlank() } ?: "—"
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            Spacer(Modifier.height(10.dp))
-
-            // === СОЗДАЛ / ЗАКРЫЛ ===
-            // Показываем блок, только если есть хотя бы одно имя
-            if (!session.createdByFullName.isNullOrBlank() || !session.closedByFullName.isNullOrBlank()) {
+                if (departmentsCount == 1) {
+                    DepartmentCard(departments.first())
+                } else {
+                    CollapsibleChipsList(
+                        items = departments,
+                        threshold = 5,
+                        chipContent = { dept -> DepartmentChip(dept) },
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                )
                 Spacer(Modifier.height(10.dp))
+            }
 
+            // === КЛАССЫ SAP ===
+            val materialClasses = session.materialClasses
+            val materialClassesCount = if (materialClasses.isNotEmpty()) materialClasses.size
+            else session.materialClassesCount.takeIf { it > 0 } ?: 0
+
+            if (materialClasses.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Label,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (materialClassesCount == 1)
+                            "Класс SAP"
+                        else
+                            "Классы SAP ($materialClassesCount)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+
+                if (materialClassesCount == 1) {
+                    // Один — крупно
+                    MaterialClassCard(materialClasses.first())
+                } else {
+                    CollapsibleChipsList(
+                        items = materialClasses,
+                        threshold = 5,
+                        chipContent = { mc -> MaterialClassChip(mc) },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+
+            // === ТИПЫ АКТИВОВ ===
+            val assetTypes = session.assetTypes
+            val assetTypesCount = if (assetTypes.isNotEmpty()) assetTypes.size
+            else session.assetTypesCount.takeIf { it > 0 } ?: 0
+
+            if (assetTypes.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        Icons.Outlined.Category,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (assetTypesCount == 1)
+                            "Тип актива"
+                        else
+                            "Типы активов ($assetTypesCount)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+
+                if (assetTypesCount == 1) {
+                    // Один — крупно
+                    AssetTypeIdCard(assetTypes.first())
+                } else {
+                    CollapsibleChipsList(
+                        items = assetTypes,
+                        threshold = 5,
+                        chipContent = { at -> AssetTypeChip(at) },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+
+            // ========================================================
+            // 4. СОЗДАЛ / ЗАКРЫЛ
+            // ========================================================
+            val hasCreator = !session.createdByFullName.isNullOrBlank()
+            val hasCloser = isCompleted && (
+                    session.closedBy == "SCHEDULER" ||
+                            !session.closedByFullName.isNullOrBlank() ||
+                            !session.closedBy.isNullOrBlank()
+                    )
+            if (hasCreator || hasCloser) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // Создал
-                    session.createdByFullName?.takeIf { it.isNotBlank() }?.let { creator ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.PersonAdd,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "Создал: $creator",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    if (hasCreator) {
+                        AuditRow(
+                            icon = Icons.Default.PersonAdd,
+                            text = "Создал: ${session.createdByFullName}",
+                        )
                     }
-
-                    // Закрыл (только если сессия завершена)
-                    session.closedByFullName?.takeIf { it.isNotBlank() }?.let { closer ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.PersonRemove, // или Icons.Default.CheckCircle
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "Закрыл: $closer",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    if (hasCloser) {
+                        val closerText = when {
+                            session.closedBy == "SCHEDULER" -> "Закрыл: Планировщик (автоматически)"
+                            !session.closedByFullName.isNullOrBlank() -> "Закрыл: ${session.closedByFullName}"
+                            else -> "Закрыл: ${session.closedBy}"
                         }
+                        AuditRow(
+                            icon = Icons.Default.TaskAlt,
+                            text = closerText,
+                        )
                     }
                 }
-
                 Spacer(Modifier.height(10.dp))
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                )
                 Spacer(Modifier.height(10.dp))
             }
 
-            // === НИЗ: Даты + стрелка ===
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // ========================================================
+            // 5. ДАТЫ + СТРЕЛКА
+            // ========================================================
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.CalendarToday, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(text = "с ${session.startDate?.formatIsoToReadable() ?: "—"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    DateRow(
+                        icon = Icons.Outlined.CalendarToday,
+                        label = "Начало",
+                        date = session.startDate,
+                    )
                     Spacer(Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Event, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(text = "по ${session.endDate?.formatIsoToReadable() ?: "—"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    DateRow(
+                        icon = Icons.Outlined.Event,
+                        label = "Окончание",
+                        date = session.endDate,
+                    )
                 }
-                Icon(Icons.Default.ChevronRight, "Открыть", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = "Открыть",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                )
             }
         }
+    }
+}
+
+// =============================================================
+// Вспомогательные composables
+// =============================================================
+
+@Composable
+private fun SubjectBadge() {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Checklist,
+                contentDescription = null,
+                modifier = Modifier.size(12.dp),
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = "В описи",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DepartmentCard(dept: DepartmentItemDto) {
+    val code = dept.code
+    val shortname = dept.shortname?.takeIf { it.isNotBlank() }
+    val name = dept.name?.takeIf { it.isNotBlank() }
+    // display — поле DTO (бэкенд пока не возвращает → null → fallback)
+    val display = dept.display?.takeIf { it.isNotBlank() }
+
+    val title = display ?: shortname ?: name ?: code
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (name != null && name != title) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (code.isNotBlank() && code != title) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = code,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DepartmentChip(dept: DepartmentItemDto) {
+    val code = dept.code
+    val shortname = dept.shortname?.takeIf { it.isNotBlank() }
+    val name = dept.name?.takeIf { it.isNotBlank() }
+    val display = dept.display?.takeIf { it.isNotBlank() }
+
+    // Приоритет для чипа: display (готовая строка) → shortname → name → code.
+    // В чипе длинное name — плохо; поэтому name обрезаем.
+    val label = display ?: shortname ?: name ?: code
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Outlined.AccountTree,
+                contentDescription = null,
+                modifier = Modifier.size(12.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MaterialClassCard(mc: MaterialClassItemDto) {
+    val code = mc.code
+    val name = mc.name?.takeIf { it.isNotBlank() }
+    val shortname = mc.shortname?.takeIf { it.isNotBlank() }
+    val display = mc.display?.takeIf { it.isNotBlank() }
+
+    val title = display ?: name ?: shortname ?: code
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (name != null && name != title) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (code != title) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Код: $code",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MaterialClassChip(mc: MaterialClassItemDto) {
+    val code = mc.code
+    val name = mc.name?.takeIf { it.isNotBlank() }
+    val shortname = mc.shortname?.takeIf { it.isNotBlank() }
+    val display = mc.display?.takeIf { it.isNotBlank() }
+
+    val label = display ?: name ?: shortname ?: code
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.Label,
+                contentDescription = null,
+                modifier = Modifier.size(12.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AssetTypeIdCard(at: AssetTypeItemDto) {
+    val code = at.code
+    val name = at.name?.takeIf { it.isNotBlank() }
+    val nameEn = at.nameEn?.takeIf { it.isNotBlank() }
+    val display = at.display?.takeIf { it.isNotBlank() }
+
+    val title = display ?: name ?: nameEn ?: code
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AssetTypeChip(at: AssetTypeItemDto) {
+    val code = at.code
+    val name = at.name?.takeIf { it.isNotBlank() }
+    val nameEn = at.nameEn?.takeIf { it.isNotBlank() }
+    val display = at.display?.takeIf { it.isNotBlank() }
+
+    val label = display ?: name ?: nameEn ?: code
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (nameEn != null) {
+                Icon(
+                    imageVector = getIconForType(nameEn),
+                    contentDescription = null,
+                    modifier = Modifier.size(12.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            } else {
+                Icon(
+                    Icons.Outlined.Category,
+                    contentDescription = null,
+                    modifier = Modifier.size(12.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuditRow(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun DateRow(icon: ImageVector, label: String, date: String?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "$label: ${date?.formatIsoToReadable() ?: "—"}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1119,7 +1782,9 @@ fun DepartmentTreeNodeItem(
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
         ) {
             // Стрелочка
             if (hasChildren) {
@@ -1151,7 +1816,9 @@ fun DepartmentTreeNodeItem(
             )
 
             // Текст
-            Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+            Column(modifier = Modifier
+                .weight(1f)
+                .padding(start = 4.dp)) {
                 Text(
                     text = "${node.node.nameGroup?.ifBlank { node.node.departmentCode ?: "?" } ?: node.node.departmentCode ?: "?"} — ${node.node.department ?: "—"}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -1228,7 +1895,9 @@ fun CompactDepartmentTreeNodeItem(
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp)
         ) {
             // Стрелочка раскрытия
             if (hasChildren) {
@@ -1260,7 +1929,9 @@ fun CompactDepartmentTreeNodeItem(
             )
 
             // Название и код
-            Column(modifier = Modifier.weight(1f).padding(start = 2.dp)) {
+            Column(modifier = Modifier
+                .weight(1f)
+                .padding(start = 2.dp)) {
                 Text(
                     text = "${node.node.nameGroup?.ifBlank { node.node.departmentCode ?: "?" } ?: node.node.departmentCode ?: "?"} — ${node.node.department ?: "—"}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -1533,7 +2204,9 @@ fun CreateInventorySessionDialog(
 
                         // Дерево
                         if (filteredTree.isEmpty() && departmentSearchQuery.isNotBlank()) {
-                            Box(modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp), contentAlignment = Alignment.Center) {
+                            Box(modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 80.dp), contentAlignment = Alignment.Center) {
                                 Text("Ничего не найдено", style = MaterialTheme.typography.bodySmall)
                             }
                         } else {
@@ -1576,7 +2249,9 @@ fun CreateInventorySessionDialog(
 
                     when (assetClassesUiState) {
                         is AssetViewModel.AssetClassesUiState.Loading -> {
-                            Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            Box(modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp))
                             }
                         }
@@ -1888,46 +2563,64 @@ fun InventorizationProgressDialog(
     taskStatus: InventorizationTaskStatusDto,
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
-    onSessionClick: ((Int) -> Unit)? = null // Опционально: клик по ID сессии для перехода
+    onSessionClick: ((Int) -> Unit)? = null,
 ) {
     val isCompleted = taskStatus.status == "completed"
     val isFailed = taskStatus.status == "failed"
     val isProcessing = taskStatus.status == "processing" || taskStatus.status == "pending"
 
-    // Плавная анимация прогресс-бара
+    // Анимация прогресса
     val animatedProgress by animateFloatAsState(
-        targetValue = taskStatus.progressPercent / 100f,
+        targetValue = (taskStatus.progressPercent / 100f).coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 500, easing = LinearEasing),
-        label = "progress"
+        label = "progress",
     )
 
-    // Форматирование дат для отображения (берем первые 10 символов: YYYY-MM-DD)
-    val startDate = taskStatus.parameters?.startDate?.substring(0, 10) ?: "Не указана"
-    val endDate = taskStatus.parameters?.endDate?.substring(0, 10) ?: "Не указана"
-    val departments = taskStatus.parameters?.departmentCodes?.joinToString(", ") ?: "Все"
-    val materialClasses = taskStatus.parameters?.materialClasses?.joinToString(", ")?.takeIf { it.isNotBlank() }
-//    val assetTypes = taskStatus.parameters?.assetTypeIds?.joinToString(", ")?.takeIf { it.isNotBlank() }
+    // Цвет прогресса
+    val progressColor = when {
+        isCompleted -> Color(0xFF2E7D32)   // зелёный
+        isFailed -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    // Даты (YYYY-MM-DD)
+    val startDate = taskStatus.parameters?.startDate?.substring(0, 10) ?: "—"
+    val endDate = taskStatus.parameters?.endDate?.substring(0, 10) ?: "—"
+
+    // Обогащённые параметры
+    val departments = taskStatus.parameters?.departments.orEmpty()
+    val materialClasses = taskStatus.parameters?.materialClasses.orEmpty()
+    val assetTypes = taskStatus.parameters?.assetTypes.orEmpty()
+    val subjectToInventory = taskStatus.parameters?.subjectToInventory == true
 
     AlertDialog(
         onDismissRequest = { if (isCompleted || isFailed) onDismiss() },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         icon = {
-            Icon(
-                imageVector = when {
-                    isCompleted -> Icons.Default.CheckCircle
-                    isFailed -> Icons.Default.Error
-                    else -> Icons.Default.Sync
-                },
-                contentDescription = null,
-                tint = when {
-                    isCompleted -> Color(0, 150, 0, 255)
-                    isFailed -> Color.Red
-                    else -> MaterialTheme.colorScheme.primary
-                },
-                modifier = Modifier.size(36.dp)
-            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = progressColor.copy(alpha = 0.12f),
+                modifier = Modifier.size(56.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = when {
+                            isCompleted -> Icons.Default.CheckCircle
+                            isFailed -> Icons.Default.Error
+                            else -> Icons.Default.Sync
+                        },
+                        contentDescription = null,
+                        tint = progressColor,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+            }
         },
         title = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(
                     text = when {
                         isCompleted -> "Сессии успешно созданы"
@@ -1935,161 +2628,286 @@ fun InventorizationProgressDialog(
                         else -> "Создание сессий..."
                     },
                     fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
                 )
-                // Показываем время выполнения или инициатора мелким шрифтом
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "Инициатор: ${taskStatus.employeeId}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
         },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()), // Добавляем скролл на случай длинного списка
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // 1. Статус / Ошибка
-                Text(
-                    text = taskStatus.errorMessage ?: "Обработка данных на сервере",
-                    color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                // ============================================================
+                // 1. Ошибка / статус
+                // ============================================================
+                if (isFailed) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Icon(
+                                Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = taskStatus.errorMessage ?: "Произошла ошибка при создании",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                } else if (isProcessing) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Обработка данных на сервере…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
 
-                // 2. Прогресс (если не failed)
+                // ============================================================
+                // 2. Прогресс (крупно)
+                // ============================================================
                 if (!isFailed) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        LinearProgressIndicator(
-                            progress = { animatedProgress },
-                            modifier = Modifier.fillMaxWidth().height(8.dp),
-                            color = if (isCompleted) Color(0, 150, 0, 255) else MaterialTheme.colorScheme.primary
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom,
                         ) {
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = "${taskStatus.progressPercent}%",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = progressColor,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "готово",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             Text(
-                                text = "${taskStatus.progressPercent}%",
+                                text = "${taskStatus.createdSessionsCount} / ${taskStatus.totalSessionsToCreate} сессий",
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Создано: ${taskStatus.createdSessionsCount} из ${taskStatus.totalSessionsToCreate}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        LinearProgressIndicator(
+                            progress = { animatedProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(5.dp)),
+                            color = progressColor,
+                            trackColor = progressColor.copy(alpha = 0.15f),
+                        )
                     }
                 }
 
-                // 3. Параметры задачи (в красивой карточке)
+                // ============================================================
+                // 3. Параметры задачи
+                // ============================================================
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = MaterialTheme.shapes.medium
+//                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Параметры задачи:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Параметры",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+//                            color = MaterialTheme.colorScheme.onSurface,
+                        )
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Business, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Департаменты: $departments", style = MaterialTheme.typography.bodySmall)
+                        // Департаменты
+                        if (departments.isNotEmpty()) {
+                            ParamChips(
+                                icon = Icons.Default.Business,
+                                label = "Департаменты",
+                                items = departments.map { it.display ?: it.code },
+                            )
                         }
 
-                        if (!materialClasses.isNullOrBlank()) {
+                        // Классы
+                        if (materialClasses.isNotEmpty()) {
+                            ParamChips(
+                                icon = Icons.AutoMirrored.Filled.Label,
+                                label = "Классы SAP",
+                                items = materialClasses.map { it.display ?: it.code },
+                            )
+                        }
+
+                        // Типы
+                        if (assetTypes.isNotEmpty()) {
+                            ParamChips(
+                                icon = Icons.Default.Category,
+                                label = "Типы активов",
+                                items = assetTypes.map { it.display ?: it.id.toString() },
+                            )
+                        }
+
+                        // Период
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.DateRange,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Период: $startDate – $endDate",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+
+                        // Подлежит инвентаризации
+                        if (subjectToInventory) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.AutoMirrored.Filled.Label, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                Icon(
+                                    Icons.Default.Checklist,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
                                 Spacer(Modifier.width(8.dp))
-                                Text("Классы SAP: $materialClasses", style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    text = "Только подлежащие инвентаризации",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
                             }
-                        }
-
-                        // TODO: Добавить отображение департаментов, классов и типов строкой
-//                        if (!assetTypes.isNullOrBlank()) {
-//                            Row(verticalAlignment = Alignment.CenterVertically) {
-//                                Icon(Icons.AutoMirrored.Filled.Label, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-//                                Spacer(Modifier.width(8.dp))
-//                                Text("Классы SAP: $materialClasses", style = MaterialTheme.typography.bodySmall)
-//                            }
-//                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.DateRange, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Период: $startDate – $endDate", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
 
-                // 4. Результаты (только при завершении)
+                // ============================================================
+                // 4. Результаты
+                // ============================================================
                 if (isCompleted) {
+                    // Предупреждение о пустых сессиях
                     if (taskStatus.emptySessionsCount > 0) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
-                            shape = MaterialTheme.shapes.small
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(10.dp),
                         ) {
                             Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Default.Info, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                Icon(
+                                    Icons.Default.Info,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = "Пустых сессий (без активов): ${taskStatus.emptySessionsCount}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
                             }
                         }
                     }
 
-                    // 5. Список созданных сессий (Чипсы)
+                    // Созданные сессии
                     if (taskStatus.createdSessionIds.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Созданные сессии:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+//                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                // Показываем максимум 10 сессий, чтобы не перегружать диалог
-                                taskStatus.createdSessionIds.forEach { sessionId ->
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier
-                                            .clickable { onSessionClick?.invoke(sessionId) }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                text = "Сессия #$sessionId",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                        }
-                                    }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Созданные сессии",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = "Всего: ${taskStatus.createdSessionIds.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
+
+                                CollapsibleSessionIds(
+                                    sessionIds = taskStatus.createdSessionIds,
+                                    threshold = 5,
+                                    onSessionClick = onSessionClick,
+                                )
                             }
                         }
                     }
                 }
 
-                // 6. Кнопка ручного обновления (если в процессе)
+                // ============================================================
+                // 5. Кнопка обновления
+                // ============================================================
                 if (isProcessing) {
-                    TextButton(
-                        onClick = onRefresh,
-                        modifier = Modifier.align(Alignment.End)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
                     ) {
-                        Icon(Icons.Default.Refresh, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Обновить статус")
+                        TextButton(onClick = onRefresh) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Обновить статус")
+                        }
                     }
                 }
             }
@@ -2098,13 +2916,98 @@ fun InventorizationProgressDialog(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
+                    containerColor = if (isFailed) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary,
+                ),
             ) {
                 Text(if (isFailed || isProcessing) "Свернуть" else "Понятно")
             }
-        }
+        },
     )
+}
+
+// ============================================================
+// Вспомогательный composable — чипы параметров (с раскрытием)
+// ============================================================
+@Composable
+private fun ParamChips(
+    icon: ImageVector,
+    label: String,
+    items: List<String>,
+    maxVisible: Int = 5,
+) {
+    if (items.isEmpty()) return
+
+    var expanded by remember(items) { mutableStateOf(false) }
+    val shouldCollapse = items.size > maxVisible
+    val visibleItems = if (!shouldCollapse || expanded) items else items.take(maxVisible)
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Заголовок
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "$label (${items.size})",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // Чипы
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            visibleItems.forEach { text ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (shouldCollapse && !expanded) {
+                TextButton(
+                    onClick = { expanded = true },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    modifier = Modifier.height(24.dp),
+                ) {
+                    Text(
+                        text = "+${items.size - maxVisible}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            } else if (shouldCollapse && expanded) {
+                TextButton(
+                    onClick = { expanded = false },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    modifier = Modifier.height(24.dp),
+                ) {
+                    Text(
+                        text = "Свернуть",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -2173,16 +3076,57 @@ fun TimePickerDialog(
 
 // ==================== PREVIEWS ====================
 
-@Preview
+@Preview(device = "spec:width=1080px,height=4340px,dpi=440")
 @Composable
 private fun InventorizationSessionsContentPreview_Loaded() {
     val mockSessions = listOf(
+        // === Сессия 1: 1 департамент + 1 класс + 1 тип (subject_to_inventory=true) ===
         InventorizationSessionDto(
             sessionId = 613,
             assetTypeId = 0,
+
+            // Старые (deprecated) поля
             departmentCodes = "RU01050024",
             departmentName = "Группа поддержки платформы 1С",
             departmentShortname = "1CSG",
+
+            // Новые: департаменты
+            departments = listOf(
+                DepartmentItemDto(
+                    code = "RU01050024",
+                    name = "Группа поддержки платформы 1С",
+                    shortname = "1CSG",
+                    display = "1CSG",
+                )
+            ),
+            departmentsCount = 1,
+            departmentDisplay = "1CSG",
+
+            // Новые: классы материалов
+            materialClasses = listOf(
+                MaterialClassItemDto(
+                    code = "R0805020",
+                    name = "Приобретение объектов нематериальных активов",
+                    shortname = "НМА",
+                    display = "Приобретение объектов нематериальных активов",
+                )
+            ),
+            materialClassesCount = 1,
+            materialClassDisplay = "Приобретение объектов нематериальных активов",
+
+            // Новые: типы активов
+            assetTypes = listOf(
+                AssetTypeItemDto(
+                    id = 0,
+                    code = "0",
+                    name = "Без типа",
+                    nameEn = "without_type",
+                    display = "Без типа",
+                )
+            ),
+            assetTypesCount = 1,
+            assetTypeDisplay = "Без типа",
+
             materialClassName = "Приобретение объектов нематериальных активов",
             materialClassCode = "R0805020",
             assetTypeDisplayName = "Без типа",
@@ -2197,14 +3141,37 @@ private fun InventorizationSessionsContentPreview_Loaded() {
             createdByFullName = "Малышев Тимур Максимович",
             closedBy = "0000010680",
             closedByFullName = "Малых Андрей Владимирович",
-            subjectToInventory = true
+            subjectToInventory = true,
         ),
+
+        // === Сессия 2: без департаментов/классов, 1 тип (completed) ===
         InventorizationSessionDto(
             sessionId = 686,
             assetTypeId = 1,
+
             departmentCodes = null,
             departmentName = null,
             departmentShortname = null,
+            departments = emptyList(),
+            departmentsCount = 0,
+            departmentDisplay = null,
+
+            materialClasses = emptyList(),
+            materialClassesCount = 0,
+            materialClassDisplay = null,
+
+            assetTypes = listOf(
+                AssetTypeItemDto(
+                    id = 1,
+                    code = "1",
+                    name = "Компьютер",
+                    nameEn = "computer",
+                    display = "Компьютер",
+                )
+            ),
+            assetTypesCount = 1,
+            assetTypeDisplay = "Компьютер",
+
             materialClassName = null,
             materialClassCode = null,
             assetTypeDisplayName = "Компьютер",
@@ -2217,28 +3184,131 @@ private fun InventorizationSessionsContentPreview_Loaded() {
             endDate = "2026-12-06T08:54:00",
             createdBy = "0000012657",
             createdByFullName = "Евсиков Константин Александрович",
-            subjectToInventory = false
+            closedBy = "SCHEDULER",
+            closedByFullName = "Планировщик (автоматически)",
+            subjectToInventory = false,
         ),
+
+        // === Сессия 3: 1 департамент, много классов и типов (in_progress) ===
         InventorizationSessionDto(
-            sessionId = 627,
+            sessionId = 1046,
             assetTypeId = null,
+
             departmentCodes = "RU01050099",
             departmentName = "Департамент информационных технологий",
             departmentShortname = "RDC",
+            departments = listOf(
+                DepartmentItemDto(
+                    code = "RU01050099",
+                    name = "Департамент информационных технологий",
+                    shortname = "RDC",
+                    display = "RDC",
+                )
+            ),
+            departmentsCount = 1,
+            departmentDisplay = "RDC",
+
+            materialClasses = listOf(
+                MaterialClassItemDto(
+                    code = "R1001000",
+                    name = "МБП: Оргтехника в эксплуатации ОХР",
+                    shortname = "МБП:Оргтех. экс ОХР",
+                    display = "МБП: Оргтехника в эксплуатации ОХР",
+                ),
+                MaterialClassItemDto(
+                    code = "R1004000",
+                    name = "МБП: Расходные материалы",
+                    shortname = "МБП:Расх. мат.",
+                    display = "МБП: Расходные материалы",
+                ),
+                MaterialClassItemDto(
+                    code = "R0103000",
+                    name = "Производственные машины и оборудование",
+                    shortname = "ПроизвМашОборуд",
+                    display = "Производственные машины и оборудование",
+                ),
+            ),
+            materialClassesCount = 3,
+            materialClassDisplay = "МБП: Оргтехника в эксплуатации ОХР, МБП: Расходные материалы, Производственные машины и оборудование",
+
+            assetTypes = listOf(
+                AssetTypeItemDto(id = 1, code = "1", name = "Компьютеры", nameEn = "computer"),
+                AssetTypeItemDto(id = 2, code = "2", name = "Оборудование MES", nameEn = "mes_equipment"),
+                AssetTypeItemDto(id = 3, code = "3", name = "Ноутбуки", nameEn = "computer", display = "Ноутбуки"),
+                AssetTypeItemDto(id = 4, code = "4", name = "Принтеры", nameEn = "printers", display = "Принтеры"),
+                AssetTypeItemDto(id = 5, code = "5", name = "Терминалы сбора данных", nameEn = "data_collection_equipment", display = "Терминалы сбора данных"),
+                AssetTypeItemDto(id = 6, code = "6", name = "Сетевое оборудование", nameEn = "network", display = "Сетевое оборудование"),
+                AssetTypeItemDto(id = 7, code = "7", name = "Серверы", nameEn = "servers", display = "Серверы"),
+                AssetTypeItemDto(id = 8, code = "8", name = "Аксессуары", nameEn = "accessories", display = "Аксессуары"),
+                AssetTypeItemDto(id = 10, code = "10", name = "Блоки питания", nameEn = "power_adapter", display = "Блоки питания"),
+            ),
+            assetTypesCount = 10,
+            assetTypeDisplay = "Компьютеры, Мониторы, Ноутбуки, Принтеры, Терминалы сбора данных, Сетевое оборудование, Серверы, Аксессуары, Офисная техника, Блоки питания",
+
             materialClassName = null,
-            materialClassCode = null,
-            assetTypeDisplayName = null,
-            assetTypeName = "Департамент: Департамент информационных технологий | Код департамента: RU01050099",
-            assetTypeEnName = "combined_or_none",
+            materialClassCode = "R1001000,R1004000,R0103000",
+            assetTypeDisplayName = "Типов: 10",
+            assetTypeName = "Департамент: RDC | Классов: 3 | Типов: 10",
+            assetTypeEnName = "combined",
             status = "in_progress",
             statusRu = "В работе",
-            createdAt = "2026-12-03T13:10:39.265796Z",
-            startDate = "2026-12-01T00:00:00",
-            endDate = "2026-12-17T00:00:00",
+            createdAt = "2026-12-10T06:12:10.050322Z",
+            startDate = "2026-12-10T09:15:00",
+            endDate = "2026-12-20T17:35:00",
             createdBy = "0000015370",
             createdByFullName = "Малышев Тимур Максимович",
-            subjectToInventory = false
-        )
+            closedBy = null,
+            closedByFullName = "",
+            subjectToInventory = false,
+        ),
+
+        // === Сессия 4: Excel-импорт, 9 департаментов, без классов/типов (in_progress) ===
+        InventorizationSessionDto(
+            sessionId = 1045,
+            assetTypeId = null,
+
+            departmentCodes = "RU01450099,RU01450002,RU01450009,RU01550098,RU01150002,RU01450004,RU01450001,RU01250099,RU01400001",
+            departmentName = "Департамент технического обслуживания об",
+            departmentShortname = "M&U",
+            departments = listOf(
+                DepartmentItemDto(code = "RU01450099", name = "Департамент технического обслуживания об", shortname = "M&U", display = "M&U"),
+                DepartmentItemDto(code = "RU01450002", name = "Служба главного энергетика", shortname = "UTL", display = "UTL"),
+                DepartmentItemDto(code = "RU01450009", name = "Отдел по эксплуатации зданий и сооружений", shortname = "FAC", display = "FAC"),
+                DepartmentItemDto(code = "RU01550098", name = "Цех штамповки", shortname = "STAMP", display = "STAMP"),
+                DepartmentItemDto(code = "RU01150002", name = "Административный отдел", shortname = "GA", display = "GA"),
+                DepartmentItemDto(code = "RU01450004", name = "Отдел охраны труда и экологии", shortname = "HSE", display = "HSE"),
+                // Без справочника → shortname/name = null, показываем code
+                DepartmentItemDto(code = "RU01450001", name = null, shortname = null, display = "RU01450001"),
+                DepartmentItemDto(code = "RU01250099", name = null, shortname = null, display = "RU01250099"),
+                DepartmentItemDto(code = "RU01400001", name = "Отдел обеспечения качества", shortname = "QA", display = "QA"),
+            ),
+            departmentsCount = 9,
+            departmentDisplay = "M&U, UTL, FAC, STAMP, GA, HSE, RU01450001, RU01250099, QA",
+
+            materialClasses = emptyList(),
+            materialClassesCount = 0,
+            materialClassDisplay = null,
+
+            assetTypes = emptyList(),
+            assetTypesCount = 0,
+            assetTypeDisplay = null,
+
+            materialClassName = null,
+            materialClassCode = null,
+            assetTypeDisplayName = "Excel: МЮ",
+            assetTypeName = "Excel: МЮ | МВЗ: 9 | Активов: 3283",
+            assetTypeEnName = "excel_мю",
+            status = "in_progress",
+            statusRu = "В работе",
+            createdAt = "2026-12-10T11:01:29.569071Z",
+            startDate = "2026-12-10T10:14:12",
+            endDate = "2026-12-31T23:14:12",
+            createdBy = "0000015370",
+            createdByFullName = "Малышев Тимур Максимович",
+            closedBy = null,
+            closedByFullName = "",
+            subjectToInventory = false,
+        ),
     )
 
     MaterialTheme {
@@ -2261,7 +3331,15 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                         null,
                         "2026-07-06T07:18:41.873769",
                         null
-                    )
+                    ),
+                    AssetTypeDto(
+                        2,
+                        "Мониторы",
+                        "monitors",
+                        null,
+                        "2026-07-06T07:18:41.873769",
+                        null
+                    ),
                 ),
                 assetClasses = emptyList(),
                 assetClassesUiState = AssetViewModel.AssetClassesUiState.Idle,
@@ -2332,10 +3410,10 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                 inventoryId = "",
                 onInventoryIdChange = { _ -> },
                 serialNumber = "",
-                onSerialNumberChange = { _ ->  },
+                onSerialNumberChange = { _ -> },
                 materialId = "",
-                onMaterialIdChange = { _ ->  },
-                isFiltersExpanded = true,
+                onMaterialIdChange = { _ -> },
+                isFiltersExpanded = false,
                 onToggleFilters = {},
                 onResetFilters = {},
             )
@@ -2503,7 +3581,32 @@ private fun InventorizationSessionsContentPreview_WithTaskStatus() {
         Surface {
             InventorizationSessionsContent(
                 sessions = emptyList(),
-                assetTypes = emptyList(),
+                assetTypes = listOf(
+                    AssetTypeDto(
+                        0,
+                        "Без типа",
+                        "without_type",
+                        null,
+                        "2026-07-06T07:18:41.873769",
+                        null
+                    ),
+                    AssetTypeDto(
+                        1,
+                        "Компьютеры",
+                        "computers",
+                        null,
+                        "2026-07-06T07:18:41.873769",
+                        null
+                    ),
+                    AssetTypeDto(
+                        2,
+                        "Мониторы",
+                        "monitors",
+                        null,
+                        "2026-07-06T07:18:41.873769",
+                        null
+                    ),
+                ),
                 assetClasses = emptyList(),
                 assetClassesUiState = AssetViewModel.AssetClassesUiState.Idle,
                 permissionDepartments = emptyList(),
@@ -2523,12 +3626,69 @@ private fun InventorizationSessionsContentPreview_WithTaskStatus() {
                     createdSessionsCount = 5,
                     emptySessionsCount = 1,
                     progressPercent = 50,
-                    createdSessionIds = listOf(572, 573, 574, 575, 576),
+                    createdSessionIds = listOf(572, 573, 574, 575, 576, 577, 578, 579, 580),
                     errorMessage = null,
                     parameters = InventorizationTaskParametersDto(
-                        assetTypeIds = listOf(0, 1),
-                        departmentCodes = listOf("RU01050099", "RU01050020"),
-                        materialClasses = null,
+                        assetTypeIds = listOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+                        departmentCodes = listOf("RU01050099", "RU01050020", "RU1111", "RU00001", "RU123124"),
+                        departments = listOf(
+                            DepartmentItemDto(
+                                code = "RU01450099",
+                                name = "Департамент технического обслуживания об",
+                                shortname = "M&U",
+                                display = "M&U"
+                            ),
+                            DepartmentItemDto(
+                                code = "RU01450002",
+                                name = "Служба главного энергетика",
+                                shortname = "UTL",
+                                display = "UTL"
+                            ),
+                            DepartmentItemDto(
+                                code = "RU01450009",
+                                name = "Отдел по эксплуатации зданий и сооружений",
+                                shortname = "FAC",
+                                display = "FAC"
+                            ),
+                            DepartmentItemDto(
+                                code = "RU01550098",
+                                name = "Цех штамповки",
+                                shortname = "STAMP",
+                                display = "STAMP"
+                            ),
+                            DepartmentItemDto(
+                                code = "RU01150002",
+                                name = "Административный отдел",
+                                shortname = "GA",
+                                display = "GA"
+                            ),
+                            DepartmentItemDto(
+                                code = "RU01450004",
+                                name = "Отдел охраны труда и экологии",
+                                shortname = "HSE",
+                                display = "HSE"
+                            ),
+                            // Без справочника → shortname/name = null, показываем code
+                            DepartmentItemDto(
+                                code = "RU01450001",
+                                name = null,
+                                shortname = null,
+                                display = "RU01450001"
+                            ),
+                            DepartmentItemDto(
+                                code = "RU01250099",
+                                name = null,
+                                shortname = null,
+                                display = "RU01250099"
+                            ),
+                            DepartmentItemDto(
+                                code = "RU01400001",
+                                name = "Отдел обеспечения качества",
+                                shortname = "QA",
+                                display = "QA"
+                            ),
+                        ),
+                        materialClasses = emptyList(),
                         startDate = "2026-12-01T00:00:00",
                         endDate = "2026-12-31T00:00:00"
                     ),
