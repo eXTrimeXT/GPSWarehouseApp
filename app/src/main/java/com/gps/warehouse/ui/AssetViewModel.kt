@@ -586,7 +586,7 @@ class AssetViewModel @Inject constructor(
      */
     enum class ScanMatchType { SERIAL_NUMBER, INVENTORY_ID, MATERIAL_ID }
 
-    suspend fun findAssetByScanValue(scannedValue: String): Triple<AssetResponseDto?, String, ScanMatchType?> {
+    suspend fun findAssetByScanValue(scannedValue: String, isIlike: Boolean = true): Triple<AssetResponseDto?, String, ScanMatchType?> {
         return try {
             val token = "Bearer ${getToken()}"
 
@@ -891,7 +891,8 @@ class AssetViewModel @Inject constructor(
         inventoryId: String? = null,
         isChecked: String? = null,
         append: Boolean = false,
-        showCacheOnStart: Boolean = true, // показывать кэш только при первом открытии без фильтров
+        showCacheOnStart: Boolean = true, // показывать кэш только при первом открытии без фильтров,
+        isHardSearch: Boolean = false
     ) {
         viewModelScope.launch {
             val hasFilters = !name.isNullOrBlank() ||
@@ -936,6 +937,7 @@ class AssetViewModel @Inject constructor(
                     serialNumber = serialNumber?.takeIf { it.isNotBlank() },
                     inventoryId = inventoryId?.takeIf { it.isNotBlank() },
                     isChecked = isChecked?.takeIf { it.isNotBlank() },
+                    isHardSearch = isHardSearch
                 )
 
                 // Объединяем с уже загруженными (при append)

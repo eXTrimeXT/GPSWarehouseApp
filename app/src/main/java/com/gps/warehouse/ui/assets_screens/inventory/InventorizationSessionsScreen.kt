@@ -394,7 +394,11 @@ fun InventorizationSessionsScreen(
             )
             assetViewModel.loadAssetClasses()
         },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         // Фильтры
         searchQuery = searchQuery,
         onSearchQueryChange = { searchQuery = it },

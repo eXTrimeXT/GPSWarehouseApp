@@ -554,7 +554,11 @@ fun AssetDetailsScreen(
                 editState = AssetEditState.fromAsset(original)
             }
         },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onNavigateToNotifications = { assetId -> navController.navigate("asset_notifications/asset/$assetId") },
         onNavigateToParent = { parentId -> navController.navigate("asset_details/$parentId") },
         onRetryClick = {

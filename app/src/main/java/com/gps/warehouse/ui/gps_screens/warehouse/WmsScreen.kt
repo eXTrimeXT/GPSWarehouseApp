@@ -75,7 +75,7 @@ fun WmsScreen(
         scannerManager.init()
     }
 
-    fun processScannedData(scannedData: String){
+    fun processScannedData(scannedData: String) {
         Log.d(TAG, "LE materialCode")
         if (scannedData.isEmpty()) return
         val parsedData: ScannedData? = BarcodeParser.parse(scannedData)
@@ -145,7 +145,11 @@ fun WmsScreen(
         onStorageFilterSelected = { selectedStorageFilterId = it },
         isFiltersExpanded = isFiltersExpanded,
         onToggleFilters = { isFiltersExpanded = !isFiltersExpanded },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onNavigateToRequests = { navController.navigate("wms_requests") },
         onRetryClick = { mainViewModel.loadWmsData() },
         onItemClick = { item ->
@@ -255,7 +259,11 @@ fun WmsContent(
                         contentColor = MaterialTheme.colorScheme.error
                     )
                 ) {
-                    Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Default.Clear,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Spacer(Modifier.width(4.dp))
                     Text("Сбросить фильтры")
                 }
@@ -520,9 +528,18 @@ fun WmsPreviewLoaded() {
             sapA = 0, storage = "3051", storageId = 1, name = "СИГНАЛИЗАЦИОННАЯ ЛАМПА"
         ),
         WmsItemDto(
-            id = 67, material = "LA0713000190", max = 5, min = 1,
-            positionId = listOf(0, 1), position = listOf("BUFF", "A-01"), price = 1200.0, qty = 10.0,
-            sapA = 1, storage = "4007", storageId = 2, name = "Станция зарядки"
+            id = 67,
+            material = "LA0713000190",
+            max = 5,
+            min = 1,
+            positionId = listOf(0, 1),
+            position = listOf("BUFF", "A-01"),
+            price = 1200.0,
+            qty = 10.0,
+            sapA = 1,
+            storage = "4007",
+            storageId = 2,
+            name = "Станция зарядки"
         )
     )
     MaterialTheme {
@@ -545,7 +562,12 @@ fun WmsPreviewLoaded() {
                 onShowOnlyNonZeroQtyChange = {},
                 onResetFilters = {},
                 availableWarehouses = listOf(
-                    WarehousePermissionDto(id = "1", name = "3051", isLeader = "1", isVirtual = "0"),
+                    WarehousePermissionDto(
+                        id = "1",
+                        name = "3051",
+                        isLeader = "1",
+                        isVirtual = "0"
+                    ),
                     WarehousePermissionDto(id = "2", name = "4007", isLeader = "0", isVirtual = "0")
                 ),
                 isLoadingMore = false,
@@ -580,7 +602,12 @@ fun WmsPreviewError() {
                 onShowOnlyNonZeroQtyChange = {},
                 onResetFilters = {},
                 availableWarehouses = listOf(
-                    WarehousePermissionDto(id = "1", name = "3051", isLeader = "1", isVirtual = "0"),
+                    WarehousePermissionDto(
+                        id = "1",
+                        name = "3051",
+                        isLeader = "1",
+                        isVirtual = "0"
+                    ),
                     WarehousePermissionDto(id = "2", name = "4007", isLeader = "0", isVirtual = "0")
                 ),
                 isLoadingMore = false,

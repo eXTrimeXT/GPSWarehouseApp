@@ -127,7 +127,11 @@ fun PackToWarehouseScreen(
                 uniqueCode.ifBlank { "MANUAL_${System.currentTimeMillis()}" }
             )
         },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onClearClick = {
             materialArticle = ""
             quantity = ""

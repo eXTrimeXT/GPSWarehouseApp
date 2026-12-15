@@ -183,7 +183,11 @@ fun WmsRequestsScreen(
         onToggleFilters = { isFiltersExpanded = !isFiltersExpanded },
         onRequestClick = { selectedRequest = it },
         onRetryClick = { viewModel.loadWmsRequests() },
-        onBackClick = { navController.popBackStack() }
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        }
     )
 }
 

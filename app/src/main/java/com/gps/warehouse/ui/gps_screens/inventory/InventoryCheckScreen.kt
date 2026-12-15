@@ -178,7 +178,11 @@ fun InventoryCheckScreen(
                 Toast.makeText(context, "Выберите материал для сверки", Toast.LENGTH_SHORT).show()
             }
         },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onFinishClick = { showFinishConfirmDialog = true },
         onRetryClick = { mainViewModel.loadInventoryMaterials(orderNumber) },
         quantityFocusRequester = quantityFocusRequester

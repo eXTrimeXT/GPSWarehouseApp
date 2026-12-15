@@ -309,7 +309,11 @@ fun ReceiveMaterialsScreen(
             showDeleteConfirmDialog = true
         },
         onRetry = { viewModel.loadMaterials(orderNumber) },
-        onBackClick = { navController.popBackStack() }
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
     )
 }
 

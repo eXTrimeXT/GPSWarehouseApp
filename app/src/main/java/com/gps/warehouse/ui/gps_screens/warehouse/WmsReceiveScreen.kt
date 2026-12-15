@@ -418,7 +418,9 @@ fun WmsReceiveScreen(
                     onClick = {
                         receiveItems = emptyList()
                         mainViewModel.resetReceiveState()
-                        navController.popBackStack()
+                        if (navController.previousBackStackEntry != null) {
+                            navController.popBackStack()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("OK") }
@@ -487,7 +489,11 @@ fun WmsReceiveScreen(
             }
         },
         onRetryClick = { mainViewModel.loadWmsData() },
-        onBackClick = { navController.popBackStack() }
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        }
     )
 }
 

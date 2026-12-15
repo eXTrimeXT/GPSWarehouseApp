@@ -51,7 +51,11 @@ fun OrderDetailsScreen(
         onSearchQueryChange = { searchQuery = it },
         selectedStatus = selectedStatus,
         onStatusSelected = { selectedStatus = it },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onRetryClick = { viewModel.loadMaterials(orderNumber) }
     )
 }

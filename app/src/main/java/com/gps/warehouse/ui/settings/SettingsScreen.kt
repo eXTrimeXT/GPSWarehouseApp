@@ -148,7 +148,11 @@ fun SettingsScreen(
         errorMessage = errorMessage,
         remoteVersion = remoteVersion,
         showUpdateDialog = showUpdateDialog,
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onTabSelected = { index ->
             savedTabIndex = index
             AppPreferences.setDefaultTab(context, index)

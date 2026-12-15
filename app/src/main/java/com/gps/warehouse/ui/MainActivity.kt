@@ -414,7 +414,11 @@ class MainActivity : ComponentActivity() {
                                             onDeviceClick = { serialNumber ->
                                                 navController.navigate("mobile_device_detail/$serialNumber")
                                             },
-                                            onNavigateBack = { navController.popBackStack() },
+                                            onNavigateBack = {
+                                                if (navController.previousBackStackEntry != null) {
+                                                    navController.popBackStack()
+                                                }
+                                            },
                                         )
                                     }
                                     composable(
@@ -428,7 +432,11 @@ class MainActivity : ComponentActivity() {
                                         MobileDeviceDetailScreen(
                                             mobileViewModel = mobileViewModel,
                                             serialNumber = serialNumber,
-                                            onNavigateBack = { navController.popBackStack() }
+                                            onNavigateBack = {
+                                                if (navController.previousBackStackEntry != null) {
+                                                    navController.popBackStack()
+                                                }
+                                            },
                                         )
                                     }
                                     composable("asset_details/{assetId}") { backStackEntry ->
@@ -462,7 +470,9 @@ class MainActivity : ComponentActivity() {
                                         val assetId = assetIdStr?.toIntOrNull()
                                         val materialId = backStackEntry.arguments?.getString("materialId")
                                         if (assetId == null && materialId == null) {
-                                            navController.popBackStack()
+                                            if (navController.previousBackStackEntry != null) {
+                                                navController.popBackStack()
+                                            }
                                             return@composable
                                         }
                                         AssetDetailsScreen(

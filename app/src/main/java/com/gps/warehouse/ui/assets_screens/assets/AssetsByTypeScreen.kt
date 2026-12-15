@@ -331,7 +331,11 @@ fun AssetsByTypeScreen(
             Log.d(TAG, "Asset clicked: assetId=$assetId, materialId=$materialId")
             navController.navigate("asset_details?assetId=$assetId&materialId=$materialId")
         },
-        onBackClick = { navController.popBackStack() }
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
     )
 
     // Диалог выбора при неоднозначном QR

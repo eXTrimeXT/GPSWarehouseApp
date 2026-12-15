@@ -92,7 +92,11 @@ fun ProfileScreen(
         profileState = profileState,
         employeeMeFull = employeeMeFull,
         onLogoutClick = { showLogoutDialog = true },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onRetryClick = {
             viewModel.loadUserProfile()
             assetViewModel.getEmployeeMe()

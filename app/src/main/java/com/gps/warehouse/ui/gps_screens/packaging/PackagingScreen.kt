@@ -264,8 +264,10 @@ fun PackagingScreen(
             }
         },
         onBackClick = {
-            navController.popBackStack()
-        }
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
     )
 }
 

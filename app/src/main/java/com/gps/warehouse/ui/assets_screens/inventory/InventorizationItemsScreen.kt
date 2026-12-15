@@ -544,7 +544,9 @@ fun InventorizationItemsScreen(
                     isCompleting = false
                     showCompleteDialog = false
                     Toast.makeText(context, "Инвентаризация завершена", Toast.LENGTH_SHORT).show()
-                    navController.popBackStack()
+                    if (navController.previousBackStackEntry != null) {
+                        navController.popBackStack()
+                    }
                 },
                 onError = { message ->
                     isCompleting = false
@@ -568,7 +570,11 @@ fun InventorizationItemsScreen(
                 showCacheOnStart = false,
             )
         },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         currentPage = currentPage,
         onNoteLongClick = { noteDialogItem = it }
     )
@@ -1027,7 +1033,10 @@ fun InventoryItemCard(
                 onClick = onClick,
                 onLongClick = {
                     // Лёгкая вибрация для тактильного отклика
-                    android.os.VibrationEffect.createOneShot(30, android.os.VibrationEffect.DEFAULT_AMPLITUDE)
+                    android.os.VibrationEffect.createOneShot(
+                        30,
+                        android.os.VibrationEffect.DEFAULT_AMPLITUDE
+                    )
                     onLongClick()
                 }
             ),
@@ -1048,7 +1057,9 @@ fun InventoryItemCard(
                     imageVector = if (item.isChecked) Icons.Default.CheckCircle else Icons.Default.Error,
                     contentDescription = if (item.isChecked) "Сверено" else "Не сверено",
                     tint = if (item.isChecked) Color(0, 150, 0, 255) else Color.Red,
-                    modifier = Modifier.size(20.dp).weight(0.1f)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .weight(0.1f)
                 )
                 if (item.materialId != null) SapBadge()
             }
@@ -1144,7 +1155,11 @@ fun InventoryItemCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(50.dp)
-                                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+                                    .then(
+                                        if (focusRequester != null) Modifier.focusRequester(
+                                            focusRequester
+                                        ) else Modifier
+                                    ),
                                 singleLine = true,
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                                 colors = OutlinedTextFieldDefaults.colors(

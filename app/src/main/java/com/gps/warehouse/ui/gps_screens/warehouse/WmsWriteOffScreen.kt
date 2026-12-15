@@ -242,7 +242,9 @@ fun WmsWriteOffScreen(
                     onClick = {
                         writeOffItems = emptyList()
                         viewModel.resetWriteOffState()
-                        navController.popBackStack()
+                        if (navController.previousBackStackEntry != null) {
+                            navController.popBackStack()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("OK") }
@@ -290,7 +292,11 @@ fun WmsWriteOffScreen(
             }
         },
         onRetryClick = { viewModel.loadWmsData() },
-        onBackClick = { navController.popBackStack() }
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        }
     )
 }
 

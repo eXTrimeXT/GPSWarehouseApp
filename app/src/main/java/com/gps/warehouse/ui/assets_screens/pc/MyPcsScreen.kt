@@ -44,7 +44,11 @@ fun MyPcsScreen(
         topBar = {
             MyCustomActionBar(
                 text = "Мои ПК",
-                onBackClick = { navController.popBackStack() }
+                onBackClick = {
+                    if (navController.previousBackStackEntry != null) {
+                        navController.popBackStack()
+                    }
+                },
             )
         }
     ) { paddingValues ->

@@ -54,7 +54,11 @@ fun ArchiveScreen(
         onOrderClick = { orderNumber ->
             navController.navigate("order_details/$orderNumber")
         },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onRetryClick = { viewModel.loadArchive() }
     )
 }

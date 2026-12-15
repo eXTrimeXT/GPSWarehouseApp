@@ -305,7 +305,11 @@ fun WmsItemDetailsScreen(
             // TODO: проверить логику retry
             else -> ErrorStateView(
                 message = "Материал не найден",
-//                onRetry = { navController.popBackStack() },
+//                onRetry = {
+//                    if (navController.previousBackStackEntry != null) {
+//                        navController.popBackStack()
+//                    }
+//                },
                 onRetry = { mainViewModel.loadWmsData() },
                 modifier = Modifier.fillMaxSize()
             )
@@ -331,9 +335,10 @@ fun WmsItemDetailsScreen(
         // Переходим назад, только если мы не в редактировании
         onBackClick = {
             if (!isEditing) {
-                navController.popBackStack()
-            }
-            else {
+                if (navController.previousBackStackEntry != null) {
+                    navController.popBackStack()
+                }
+            } else {
                 isEditing = false
             }
         },

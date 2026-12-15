@@ -39,7 +39,9 @@ fun MyCustomActionBar(
             .fillMaxWidth()
             .padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
     ) {
-        IconButton(onClick = onBackClick) {
+        IconButton(onClick = {
+            onBackClick()
+        }) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
         }
 

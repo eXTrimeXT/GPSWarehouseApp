@@ -124,7 +124,11 @@ fun NotificationsScreen(
         topBar = {
             MyCustomActionBar(
                 text = "Уведомления",
-                onBackClick = { navController.popBackStack() }
+                onBackClick = {
+                    if (navController.previousBackStackEntry != null) {
+                        navController.popBackStack()
+                    }
+                },
             )
         }
     ) { paddingValues ->

@@ -51,7 +51,11 @@ fun OrdersScreen(
         onOrderClick = { orderNumber ->
             navController.navigate("receive/$orderNumber")
         },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onRetryClick = { viewModel.loadOrders() }
     )
 }

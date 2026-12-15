@@ -50,7 +50,11 @@ fun InventoryListScreen(
             viewModel.setInventoryContext(orderNumber, warehouse, isActive == "1")
             navController.navigate("inventory_check/$orderNumber")
         },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onRetryClick = { viewModel.loadInventoryOrders() }
     )
 }

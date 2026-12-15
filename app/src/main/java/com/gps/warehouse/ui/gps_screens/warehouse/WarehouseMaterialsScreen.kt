@@ -96,7 +96,11 @@ fun WarehouseMaterialsScreen(
         onEndDateChange = { endDate = it },
         isFiltersExpanded = isFiltersExpanded,
         onToggleFilters = { isFiltersExpanded = !isFiltersExpanded },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onRetry = {
             val startApi = "$startDate'T'00:00:00.000'Z'"
             val endApi = "$endDate'T'23:59:59.999'Z'"

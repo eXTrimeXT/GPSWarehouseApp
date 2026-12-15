@@ -169,7 +169,11 @@ fun AssetTypeListScreen(
         assetTypes = assetTypes,
 //        gpsPermissions = gpsPermissions,
         onNavigate = { route -> navController.navigate(route) },
-        onBackClick = { navController.popBackStack() },
+        onBackClick = {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
+        },
         onRetry = { assetViewModel.loadAssetTypes() }
     )
 

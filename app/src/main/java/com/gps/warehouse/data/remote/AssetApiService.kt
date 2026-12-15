@@ -156,6 +156,7 @@ interface AssetApiService {
         @Query("serial_number") serialNumber: String? = null,
         @Query("inventory_id") inventoryId: String? = null,
         @Query("is_checked") isChecked: String? = null,
+        @Query("is_hard_search") isHardSearch: Boolean? = false,
 
     ): PaginatedResponse<InventorizationItemDto>
 
