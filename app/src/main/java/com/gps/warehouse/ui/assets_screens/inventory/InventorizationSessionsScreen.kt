@@ -1800,36 +1800,42 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                         department = "Департамент информационных технологий",
                         departmentCode = "RU01050099",
                         nameGroup = "RDC",
+                        departmentName = "RDC",
                         parentDepartment = "H"
                     ),
                     Departments(
                         department = "Департамент информационных технологий",
                         departmentCode = "RU01050098",
                         nameGroup = "ISS",
+                        departmentName = "ISS",
                         parentDepartment = "RDC"
                     ),
                     Departments(
                         department = "Департамент информационных технологий",
                         departmentCode = "RU01050097",
                         nameGroup = "ISSS",
+                        departmentName = "ISSS",
                         parentDepartment = "ISS"
                     ),
                     Departments(
                         department = "Департамент информационных технологий",
                         departmentCode = "RU01050096",
                         nameGroup = "SDG",
+                        departmentName = "SDG",
                         parentDepartment = "RDC"
                     ),
                     Departments(
                         department = "RSB",
                         departmentCode = "RU01050012",
                         nameGroup = null,
+                        departmentName = null,
                         parentDepartment = null
                     ),
                     Departments(
                         department = "TEST",
                         departmentCode = "RU01050013",
                         nameGroup = "",
+                        departmentName = "",
                         parentDepartment = ""
                     ),
                 ),
@@ -2191,36 +2197,42 @@ private fun CreateInventorySessionDialogPreview(){
                 department = "Департамент информационных технологий",
                 departmentCode = "RU01050099",
                 nameGroup = "RDC",
+                departmentName = "RDC",
                 parentDepartment = "H"
             ),
             Departments(
                 department = "Департамент информационных технологий",
                 departmentCode = "RU01050098",
                 nameGroup = "ISS",
+                departmentName = "ISS",
                 parentDepartment = "RDC"
             ),
             Departments(
                 department = "Департамент информационных технологий",
                 departmentCode = "RU01050097",
                 nameGroup = "ISSS",
+                departmentName = "ISSS",
                 parentDepartment = "ISS"
             ),
             Departments(
                 department = "Департамент информационных технологий",
                 departmentCode = "RU01050096",
                 nameGroup = "SDG",
+                departmentName = "SDG",
                 parentDepartment = "RDC"
             ),
             Departments(
                 department = "RSB",
                 departmentCode = "RU01050012",
                 nameGroup = null,
+                departmentName = null,
                 parentDepartment = null
             ),
             Departments(
                 department = "TEST",
                 departmentCode = "RU01050013",
                 nameGroup = "",
+                departmentName = "",
                 parentDepartment = ""
             ),
         ),
