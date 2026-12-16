@@ -76,6 +76,12 @@ android {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+    arg("room.incremental", "true")
+    arg("room.generateKotlin", "true")
+}
+
 dependencies {
     // Подключение локальной библиотеки для Сканера Honeywell
     implementation(files("libs/DataCollection.aar"))
@@ -145,7 +151,8 @@ dependencies {
     // Lifecycle (для HandleScanResult)
     implementation(libs.androidx.lifecycle.runtime.compose)
 
-    // GIF через Coil
-//    implementation(libs.coil.compose)
-//    implementation(libs.coil.gif)   // ← coil-gif v2.7.0 (тот же, что coil-compose)
+    // ─── Room ───
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 }
