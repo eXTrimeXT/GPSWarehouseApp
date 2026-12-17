@@ -1,5 +1,6 @@
 package com.gps.warehouse.ui.assets_screens.notifications
 
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -33,8 +34,11 @@ import com.gps.warehouse.ui.AssetViewModel
 import com.gps.warehouse.ui.components.ErrorStateView
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
+import com.gps.warehouse.utils.TAG
 import com.gps.warehouse.utils.formatIsoToReadable
 import kotlinx.coroutines.delay
+
+private const val TAG = "NotificationsScreen"
 
 // ==========================================
 // МОДЕЛИ ФИЛЬТРОВ
@@ -84,9 +88,8 @@ fun NotificationsScreen(
     // Загружаем уведомления по активу или сессии инвентаризации
     LaunchedEffect(assetId, sessionId) {
         assetViewModel.loadNotifications(assetId = assetId, sessionId = sessionId)
-        if (sessionId != null) {
-            assetViewModel.loadInventorizationSessions()
-        }
+        if (sessionId != null) { assetViewModel.loadInventorizationSessions(sessionId = sessionId) }
+        else { assetViewModel.loadInventorizationSessions() }
     }
 
     // Обработка прокрутки и включения подсветки
@@ -149,13 +152,10 @@ fun NotificationsScreen(
                         navController.navigate("asset_details/${notification.assetId}")
                     }
                     notification.sessionId != null -> {
-                        val isCompleted =
-                            if (inventorizationSessions?.isNotEmpty() == true)
-                                inventorizationSessions?.filter {
-                                    it.sessionId == notification.sessionId &&
-                                    it.status == "completed"
-                                } else false
-                        navController.navigate("inventorization_items/${notification.sessionId}")
+//                        assetViewModel.loadInventorizationSessions(sessionId = notification.sessionId)
+                        val status = inventorizationSessions?.filter { it.sessionId == notification.sessionId}?.first()?.status
+                        val isCompleted = status == "completed"
+                        navController.navigate("inventorization_items/${notification.sessionId}/${isCompleted}")
                     }
                 }
             }

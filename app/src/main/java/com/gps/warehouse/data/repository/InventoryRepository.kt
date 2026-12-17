@@ -2,17 +2,26 @@ package com.gps.warehouse.data.repository
 
 import android.util.Log
 import com.gps.warehouse.data.local.assets_inventorization.database.AppDatabase
+import com.gps.warehouse.data.local.assets_inventorization.dto.SyncActionItem
+import com.gps.warehouse.data.local.assets_inventorization.dto.SyncBatchRequest
 import com.gps.warehouse.data.local.assets_inventorization.entity.AssetEntity
 import com.gps.warehouse.data.local.assets_inventorization.entity.InventorySessionEntity
 import com.gps.warehouse.data.local.assets_inventorization.entity.ScanActionEntity
 import com.gps.warehouse.data.remote.AssetApiService
-import com.gps.warehouse.data.remote.assets_dto.CheckItemRequest
 import com.gps.warehouse.utils.NetworkMonitor
+import com.gps.warehouse.utils.getCurrentEmployeeId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val TAG = "InventoryRepository"
+
 
 @Singleton
 class InventoryRepository @Inject constructor(
@@ -24,8 +33,7 @@ class InventoryRepository @Inject constructor(
     private val assetDao = db.assetDao()
     private val scanActionDao = db.scanActionDao()
 
-    // --- Работа с Сессиями ---
-
+    // Работа с Сессиями
     suspend fun saveSession(session: InventorySessionEntity) {
         withContext(Dispatchers.IO) {
             sessionDao.insertSession(session)
@@ -36,8 +44,7 @@ class InventoryRepository @Inject constructor(
         return sessionDao.getAllSessionsFlow()
     }
 
-    // --- Работа с Активами (Кэш) ---
-
+    // Работа с Активами (Кэш)
     suspend fun cacheAssetsForSession(assets: List<AssetEntity>) {
         withContext(Dispatchers.IO) {
             if (assets.isNotEmpty()) {
@@ -50,14 +57,33 @@ class InventoryRepository @Inject constructor(
         return assetDao.getAssetsBySessionFlow(sessionId)
     }
 
-    suspend fun findAssetInSession(sessionId: String, code: String): AssetEntity? {
+    suspend fun findAssetInSession(sessionId: String, scannedValue: String): AssetEntity? {
         return withContext(Dispatchers.IO) {
-            assetDao.findAssetInSession(sessionId, code)
+            // 1. По assetId
+            scannedValue.toIntOrNull()?.let { id ->
+                assetDao.findByAssetId(sessionId, id)?.let { return@withContext it }
+            }
+
+            // 2. По materialId
+            assetDao.findByMaterialId(sessionId, scannedValue)?.let { return@withContext it }
+            assetDao.findByMaterialId(sessionId, "0${scannedValue}0000")?.let { return@withContext it }
+
+            // 3. По serialNumber (полный и последние 18)
+            assetDao.findBySerialNumber(sessionId, scannedValue)?.let { return@withContext it }
+            if (scannedValue.length > 18) {
+                assetDao.findBySerialNumber(sessionId, scannedValue.takeLast(18))?.let { return@withContext it }
+            }
+
+            // 4. По inventoryId (с вариантами)
+            assetDao.findByInventoryId(sessionId, scannedValue)?.let { return@withContext it }
+            assetDao.findByInventoryId(sessionId, "0$scannedValue")?.let { return@withContext it }
+            assetDao.findByInventoryId(sessionId, "1$scannedValue")?.let { return@withContext it }
+
+            null
         }
     }
 
-    // --- Оффлайн Сканирование (Outbox Pattern) ---
-
+    // Оффлайн Сканирование (Outbox Pattern)
     /**
      * Вызывается при каждом сканировании.
      * 1. Мгновенно обновляет UI через localScannedQty.
@@ -67,22 +93,22 @@ class InventoryRepository @Inject constructor(
         sessionId: String,
         assetId: String,
         materialId: String?,
-        quantity: Int = 1
+        quantityFact: Int  // ← абсолютное значение
     ) {
         withContext(Dispatchers.IO) {
-            // 1. Обновляем локальное количество для мгновенного отклика UI
-            assetDao.incrementLocalQty(assetId, sessionId, quantity)
+            // Перезаписываем (а не инкрементируем)
+            assetDao.updateLocalQty(assetId, sessionId, quantityFact)
 
-            // 2. Создаем запись в очереди действий
+            // Создаём запись в очереди
             val action = ScanActionEntity(
                 sessionId = sessionId,
                 assetId = assetId,
                 materialId = materialId,
-                quantity = quantity
+                quantity = quantityFact,
+                timestamp = System.currentTimeMillis()
             )
             scanActionDao.addAction(action)
-
-            Log.d("InventoryRepo", "Scan processed locally for asset $assetId. Pending actions: ${scanActionDao.getPendingCountFlow()}")
+            Log.d(TAG, "processOfflineScan: Создаём запись в очереди: sessionId=$sessionId, assetId=$assetId materialId=$materialId, quantityFact=$quantityFact")
         }
     }
 
@@ -90,8 +116,7 @@ class InventoryRepository @Inject constructor(
         return scanActionDao.getPendingCountFlow()
     }
 
-    // --- Синхронизация с Сервером ---
-
+    // Синхронизация с Сервером
     /**
      * Отправляет все pending действия на сервер.
      * В идеале здесь должен быть вызов нового эндпоинта /sync-batch,
@@ -103,43 +128,60 @@ class InventoryRepository @Inject constructor(
         val pendingActions = withContext(Dispatchers.IO) {
             scanActionDao.getPendingActions()
         }
-
         if (pendingActions.isEmpty()) return
 
-        Log.d("InventoryRepo", "Starting sync of ${pendingActions.size} actions...")
+        // Группируем по sessionId (batch-эндпоинт работает с одной сессией)
+        val groupedBySession = pendingActions.groupBy { it.sessionId }
 
-        for (action in pendingActions) {
+        for ((sessionId, actions) in groupedBySession) {
             try {
-                // Помечаем как SYNCING, чтобы не отправить дважды, если процесс прервется
-                withContext(Dispatchers.IO) {
-                    // В Room нет прямого update по ID без select, поэтому просто вызываем API
+                // Формируем batch-запрос
+                val batchActions = actions.map { action ->
+                    // Преобразуем время без TimeZone
+                    val datetimeWithoutTimeZone = Instant.ofEpochMilli(action.timestamp)
+                        .atZone(ZoneOffset.UTC)
+                        .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME).toString()
+
+                    SyncActionItem(
+                        clientActionId = action.actionId,
+                        materialId = action.materialId ?: "",
+                        assetId = action.assetId.toIntOrNull(),
+                        quantityFact = action.quantity,
+                        timestamp = datetimeWithoutTimeZone.replace("Z", "")
+                    )
                 }
 
-                // Вызов существующего API (в будущем заменить на batch-эндпоинт)
-                api.checkInventorizationItem(
+                // Отправляем на сервер
+                val response = api.syncInventorySessionBatch(
                     token = "Bearer $token",
-                    sessionId = action.sessionId.toInt(), // Внимание: преобразование типов
-                    request = CheckItemRequest(
-                        assetId = action.assetId.toIntOrNull(),
-                        materialId = action.materialId,
-                        quantityFact = action.quantity
+                    sessionId = sessionId.toInt(),
+                    request = SyncBatchRequest(
+                        employeeId = getCurrentEmployeeId(token),
+                        actions = batchActions
                     )
                 )
 
-                // Если успех — помечаем как синхронизированное
-                withContext(Dispatchers.IO) {
-                    scanActionDao.markAsSynced(action.actionId)
-                    // Также можно обновить serverScannedQty, если API возвращает актуальное состояние
+                // Обрабатываем ответ
+                response.processed.forEach { clientActionId ->
+                    scanActionDao.markAsSynced(clientActionId)
+                }
+                response.alreadySynced.forEach { clientActionId ->
+                    scanActionDao.markAsSynced(clientActionId)
+                }
+                response.failed.forEach { failed ->
+                    scanActionDao.markAsFailed(failed.clientActionId, failed.reason)
                 }
 
+                // Обновляем hasPendingChanges у items (если все сканы для item — SYNCED)
+                // TODO: реализовать
+            } catch (e: IOException) {
+                // Нет сети — оставляем PENDING, retry позже
+                Log.w("InventoryRepo", "syncPendingActions: нет сети", e)
+                throw e  // WorkManager сделает retry
             } catch (e: Exception) {
-                Log.e("InventoryRepo", "Sync failed for action ${action.actionId}", e)
-                withContext(Dispatchers.IO) {
-                    scanActionDao.markAsFailed(action.actionId, e.message ?: "Unknown error")
-                }
+                Log.e("InventoryRepo", "syncPendingActions error", e)
+                actions.forEach { scanActionDao.markAsFailed(it.actionId, e.message ?: "Unknown error") }
             }
         }
-
-        Log.d("InventoryRepo", "Sync finished.")
     }
 }

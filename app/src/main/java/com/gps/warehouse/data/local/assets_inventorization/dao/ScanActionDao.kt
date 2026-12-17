@@ -28,4 +28,20 @@ interface ScanActionDao {
     // Очистка старых синхронизированных действий (опционально, для экономии места)
     @Query("DELETE FROM scan_actions WHERE syncStatus = 'SYNCED'")
     suspend fun clearSyncedActions()
+
+    // Пометить как SYNCING (чтобы не отправить дважды)
+    @Query("UPDATE scan_actions SET syncStatus = 'SYNCING' WHERE actionId = :actionId")
+    suspend fun markAsSyncing(actionId: String)
+
+    // Увеличить счётчик retry
+    @Query("UPDATE scan_actions SET retryCount = retryCount + 1 WHERE actionId = :actionId")
+    suspend fun incrementRetry(actionId: String)
+
+    // Получить все действия для сессии (для отладки / UI)
+    @Query("SELECT * FROM scan_actions WHERE sessionId = :sessionId ORDER BY timestamp ASC")
+    suspend fun getActionsBySession(sessionId: String): List<ScanActionEntity>
+
+    // Получить количество pending для сессии
+    @Query("SELECT COUNT(*) FROM scan_actions WHERE sessionId = :sessionId AND syncStatus = 'PENDING'")
+    fun getPendingCountBySessionFlow(sessionId: String): Flow<Int>
 }

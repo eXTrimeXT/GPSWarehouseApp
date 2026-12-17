@@ -3,10 +3,13 @@ package com.gps.warehouse.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.NetworkType.CONNECTED
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.google.gson.Gson
@@ -56,6 +59,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -970,7 +974,8 @@ class AssetViewModel @Inject constructor(
                         emptyList()
                     }
 
-                val updatedItems = oldItems + response.items
+                val updatedItems = (oldItems + response.items).sortedBy { it.inventorizationId }
+
 
                 // Сохраняем в кэш ТОЛЬКО если нет фильтров (чтобы не затереть полный список)
                 if (!hasFilters && page == 1) {
@@ -1195,45 +1200,95 @@ class AssetViewModel @Inject constructor(
     fun initializeSession(sessionId: String, token: String) {
         viewModelScope.launch {
             try {
-                // 1. Получаем список с сервера (через ваш существующий ApiService)
-                val serverItems = assetApiService.getInventorizationSessionItems(
-                    token = "Bearer $token",
-                    sessionId = sessionId.toInt()
-                )
-
-                // 2. Маппим DTO в Entity для Room
-                val localAssets = serverItems.items.map { item ->
-                    AssetEntity(
-                        id = item.assetId?.toString() ?: item.materialId ?: "",
-                        sessionId = sessionId,
-                        materialId = item.materialId,
-                        serialNumber = item.serialNumber, // если есть в DTO
-                        name = item.assetName,
-                        expectedQty = item.quantity ?: 1
-                    )
+                // 1. Проверяем, есть ли уже активы в Room
+                val existingAssets = inventoryRepository.getAssetsBySessionFlow(sessionId).first()
+                if (existingAssets.isNotEmpty()) {
+                    Log.d(TAG, "initializeSession: активы уже в Room (${existingAssets.size}), пропускаем загрузку")
+                    observeSessionAssets(sessionId)
+                    return@launch
                 }
 
-                // 3. Сохраняем в локальный кэш
-                inventoryRepository.cacheAssetsForSession(localAssets)
+                // 2. Загружаем постранично
+                var page = 1
+                val pageSize = 100
+                var hasNext = true
 
-                // 4. Подписываемся на обновления из БД
+                while (hasNext) {
+                    val response = assetApiService.getInventorizationSessionItems(
+                        token = "Bearer $token",
+                        sessionId = sessionId.toInt(),
+                        page = page,
+                        pageSize = pageSize
+                    )
+
+                    // 3. Маппим DTO → Entity
+                    val localAssets = response.items.map { item ->
+                        AssetEntity(
+                            id = item.inventorizationId.toString(),  // ← ключ = inventorizationId
+                            sessionId = sessionId,
+                            inventorizationId = item.inventorizationId,  // ← ID с сервера
+                            assetId = item.assetId,
+                            materialId = item.materialId,
+                            serialNumber = item.serialNumber,
+                            inventoryId = item.inventoryId,
+                            name = item.assetName,
+                            expectedQty = item.quantity ?: 1,
+                            isChecked = item.isChecked,
+                            localScannedQty = item.quantityFact ?: 0,
+                            note = item.note
+                        )
+                    }
+
+                    // 4. Сохраняем в Room
+                    inventoryRepository.cacheAssetsForSession(localAssets)
+
+                    hasNext = response.hasNext
+                    page++
+                }
+
+                // 5. Подписываемся на обновления
                 observeSessionAssets(sessionId)
 
             } catch (e: Exception) {
                 Log.e(TAG, "Ошибка инициализации сессии", e)
-                // Обработка ошибки...
             }
         }
+    }
+
+    suspend fun findAssetInSession(sessionId: String, scannedValue: String): AssetEntity? {
+        return inventoryRepository.findAssetInSession(sessionId, scannedValue)
     }
 
     /**
      * Подписка на изменения списка активов в Room.
      * UI будет обновляться автоматически при каждом сканировании.
      */
+//    private fun observeSessionAssets(sessionId: String) {
+//        viewModelScope.launch {
+//            inventoryRepository.getAssetsBySessionFlow(sessionId).collect { assets ->
+//                _sessionAssets.value = assets
+//            }
+//        }
+//
+//        // Также следим за очередью действий
+//        viewModelScope.launch {
+//            inventoryRepository.getPendingActionsCountFlow().collect { count ->
+//                _pendingActionsCount.value = count
+//            }
+//        }
+//    }
+
     private fun observeSessionAssets(sessionId: String) {
         viewModelScope.launch {
             inventoryRepository.getAssetsBySessionFlow(sessionId).collect { assets ->
-                _sessionAssets.value = assets
+                _sessionAssets.value = assets.sortedBy { it.inventorizationId }
+                // Обновляем uiState из Room (чтобы UI видел изменения)
+                _inventorizationItemsUiState.value = AssetUiState.InventorizationItemsLoaded(
+                    items = assets.sortedBy { it.inventorizationId }.map { assetEntityToDto(it) },
+                    total = assets.size,
+                    hasNext = false,  // пагинация из Room не нужна (все активы уже в Room)
+                    sessionId = sessionId.toIntOrNull() ?: 0
+                )
             }
         }
 
@@ -1249,13 +1304,17 @@ class AssetViewModel @Inject constructor(
      * Основная функция сканирования.
      * Работает мгновенно, даже без интернета.
      */
-    fun scanItem(sessionId: String, assetId: String, materialId: String?) {
+    fun scanItem(sessionId: String, assetId: String, materialId: String?, quantityFact: Int) {
         viewModelScope.launch {
             inventoryRepository.processOfflineScan(
                 sessionId = sessionId,
                 assetId = assetId,
-                materialId = materialId
+                materialId = materialId,
+                quantityFact = quantityFact
             )
+            // Enqueue sync
+            scheduleInventorySync(workManager)
+            Log.d(TAG, "scanItem: sessionId=$sessionId assetId=$assetId materialId=$materialId quantityFact=$quantityFact")
         }
     }
 
@@ -1276,20 +1335,52 @@ class AssetViewModel @Inject constructor(
 
         // Запускаем задачу каждые 15 минут (минимальный интервал для PeriodicWorkRequest)
         // Но благодаря setInitialDelay она сработает сразу при появлении сети, если есть PENDING действия
-        val syncRequest = PeriodicWorkRequestBuilder<InventorySyncWorker>(
-            repeatInterval = 15, repeatIntervalTimeUnit = TimeUnit.MINUTES
-        )
+        val syncRequest = OneTimeWorkRequestBuilder<InventorySyncWorker>()
             .setConstraints(constraints)
             .setBackoffCriteria(
-                androidx.work.BackoffPolicy.EXPONENTIAL,
-                1, TimeUnit.MINUTES
+                BackoffPolicy.EXPONENTIAL,
+                15, TimeUnit.SECONDS
             )
             .build()
 
-        workManager.enqueueUniquePeriodicWork(
+        workManager.enqueueUniqueWork(
             "inventory_sync_work",
-            ExistingPeriodicWorkPolicy.KEEP, // Не перезапускать, если уже есть
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             syncRequest
+        )
+    }
+
+    private fun AssetEntity.toDto(): InventorizationItemDto {
+        return InventorizationItemDto(
+            inventorizationId = this.id.toIntOrNull() ?: 0,
+            sessionId = this.sessionId.toIntOrNull() ?: 0,
+            assetId = this.assetId,
+            materialId = this.materialId,
+            serialNumber = this.serialNumber,
+            inventoryId = this.inventoryId,
+            assetName = this.name ?: "",
+            isChecked = this.isChecked,
+            quantity = this.expectedQty,
+            quantityFact = if (this.isChecked) this.localScannedQty else null,
+            checkedByFullName = null,  // в Room нет — можно добавить
+            note = this.note
+        )
+    }
+
+    fun assetEntityToDto(entity: AssetEntity): InventorizationItemDto {
+        return InventorizationItemDto(
+            inventorizationId = entity.inventorizationId ?: 0,
+            sessionId = entity.sessionId.toIntOrNull() ?: 0,
+            assetId = entity.assetId,
+            materialId = entity.materialId,
+            serialNumber = entity.serialNumber,
+            inventoryId = entity.inventoryId,
+            assetName = entity.name ?: "",
+            isChecked = entity.isChecked,
+            quantity = entity.expectedQty,
+            quantityFact = if (entity.isChecked) entity.localScannedQty else null,
+            checkedByFullName = null,
+            note = entity.note
         )
     }
     // ================== Оффлайн режим инвентаризации ==================

@@ -218,6 +218,7 @@ fun InventorizationSessionsScreen(
         if (sessions.size == 1) {
             val session = sessions[0]
             Log.d("SCAN_DEBUG", "Found 1 session: #${session.sessionId}, searching for asset...")
+            val isCompleted = session.status == "completed"
 
             try {
                 // Ищем актив по отсканированному значению
@@ -237,9 +238,9 @@ fun InventorizationSessionsScreen(
 
                     // Переходим в сессию с подсветкой
                     val route = if (highlightId != null) {
-                        "inventorization_items/${session.sessionId}?highlightId=$highlightId"
+                        "inventorization_items/${session.sessionId}/${isCompleted}?highlightId=$highlightId"
                     } else {
-                        "inventorization_items/${session.sessionId}"
+                        "inventorization_items/${session.sessionId}/${isCompleted}"
                     }
 
                     Log.d("SCAN_DEBUG", "Navigating to: $route")
@@ -248,13 +249,13 @@ fun InventorizationSessionsScreen(
                 } else {
                     // Актив не найден — переходим без подсветки
                     Log.d("SCAN_DEBUG", "Asset not found, navigating without highlight")
-                    navController.navigate("inventorization_items/${session.sessionId}")
+                    navController.navigate("inventorization_items/${session.sessionId}/${isCompleted}")
                     Toast.makeText(context, "Актив не найден в базе", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 Log.e("SCAN_DEBUG", "Error during auto-navigation", e)
                 // Ошибка — просто переходим в сессию
-                navController.navigate("inventorization_items/${session.sessionId}")
+                navController.navigate("inventorization_items/${session.sessionId}/${isCompleted}")
             }
 
             // Сбрасываем состояние
@@ -345,8 +346,8 @@ fun InventorizationSessionsScreen(
         onRefreshCheckLastStatus = { assetViewModel.checkLatestTaskStatus() },
         onShowProgressDialog = { showProgressDialog = true },
         onHideProgressDialog = { showProgressDialog = false },
-        onSessionClick = { sessionId ->
-            navController.navigate("inventorization_items/$sessionId")
+        onSessionClick = { sessionId, isCompleted ->
+            navController.navigate("inventorization_items/$sessionId/$isCompleted")
         },
         onShowCreateDialogChange = { showCreateDialog = it },
         onSelectedAssetTypeIdsChange = { selectedAssetTypeIds = it },
@@ -439,7 +440,7 @@ fun InventorizationSessionsContent(
     onRefreshCheckLastStatus: () -> Unit,
     onShowProgressDialog: () -> Unit,
     onHideProgressDialog: () -> Unit,
-    onSessionClick: (sessionId: Int) -> Unit,
+    onSessionClick: (sessionId: Int, isCompleted: Boolean) -> Unit,
     onShowCreateDialogChange: (Boolean) -> Unit,
     onSelectedAssetTypeIdsChange: (Set<Int>) -> Unit,
     onSelectedDepartmentCodesChange: (Set<String>) -> Unit,
@@ -690,7 +691,7 @@ fun InventorizationSessionsContent(
                                     SessionCard(
                                         session = session,
                                         onClick = {
-                                            onSessionClick(session.sessionId)
+                                            onSessionClick(session.sessionId, session.status == "completed")
                                         }
                                     )
                                 }
@@ -742,7 +743,7 @@ fun InventorizationSessionsContent(
                 onRefresh = { onRefreshCheckLastStatus() },
                 onSessionClick = { sessionId ->
                     onHideProgressDialog() // Закрываем диалог
-                    onSessionClick(sessionId) // Переходим к сессии (используем ваш существующий колбэк)
+                    onSessionClick(sessionId, false) // Переходим к сессии (используем ваш существующий колбэк)
                 }
             )
         }
@@ -1852,7 +1853,7 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                 onRefreshCheckLastStatus = {},
                 onShowProgressDialog = {},
                 onHideProgressDialog = {},
-                onSessionClick = { _ -> },
+                onSessionClick = { _, _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
@@ -1903,7 +1904,7 @@ private fun InventorizationSessionsContentPreview_Empty() {
                 onRefreshCheckLastStatus = {},
                 onShowProgressDialog = {},
                 onHideProgressDialog = {},
-                onSessionClick = { _ -> },
+                onSessionClick = { _, _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
@@ -1954,7 +1955,7 @@ private fun InventorizationSessionsContentPreview_Loading() {
                 onRefreshCheckLastStatus = {},
                 onShowProgressDialog = {},
                 onHideProgressDialog = {},
-                onSessionClick = { _ -> },
+                onSessionClick = { _, _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
@@ -2005,7 +2006,7 @@ private fun InventorizationSessionsContentPreview_Error() {
                 onRefreshCheckLastStatus = {},
                 onShowProgressDialog = {},
                 onHideProgressDialog = {},
-                onSessionClick = { _ -> },
+                onSessionClick = { _, _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},
@@ -2157,7 +2158,7 @@ private fun InventorizationSessionsContentPreview_WithTaskStatus() {
                 onRefreshCheckLastStatus = {},
                 onShowProgressDialog = {},
                 onHideProgressDialog = {},
-                onSessionClick = { _ -> },
+                onSessionClick = { _, _ -> },
                 onShowCreateDialogChange = {},
                 onSelectedAssetTypeIdsChange = {},
                 onSelectedDepartmentCodesChange = {},

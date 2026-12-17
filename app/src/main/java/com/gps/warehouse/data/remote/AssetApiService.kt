@@ -1,5 +1,7 @@
 package com.gps.warehouse.data.remote
 
+import com.gps.warehouse.data.local.assets_inventorization.dto.SyncBatchRequest
+import com.gps.warehouse.data.local.assets_inventorization.dto.SyncBatchResponse
 import com.gps.warehouse.data.remote.assets_dto.AssetConfirmationResponseDto
 import com.gps.warehouse.data.remote.assets_dto.AssetConfirmationStatus
 import com.gps.warehouse.data.remote.assets_dto.AssetHistoryDto
@@ -200,6 +202,13 @@ interface AssetApiService {
         @Header("Authorization") token: String,
         @Path("serial_number") serialNumber: String
     ): Response<PlaySoundResponse>
+
+    @POST("inventorization/sessions/{sessionId}/sync-batch")
+    suspend fun syncInventorySessionBatch(
+        @Header("Authorization") token: String,
+        @Path("sessionId") sessionId: Int,
+        @Body request: SyncBatchRequest
+    ): SyncBatchResponse
 
     // Уведомления
     @GET("notifications/my")

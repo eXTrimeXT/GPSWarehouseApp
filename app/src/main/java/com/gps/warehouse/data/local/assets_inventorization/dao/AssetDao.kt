@@ -14,6 +14,9 @@ interface AssetDao {
     @Query("UPDATE assets SET localScannedQty = localScannedQty + :qty WHERE id = :assetId AND sessionId = :sessionId")
     suspend fun incrementLocalQty(assetId: String, sessionId: String, qty: Int)
 
+    @Query("UPDATE assets SET localScannedQty = :qty, isChecked = 1, hasPendingChanges = 1 WHERE id = :assetId AND sessionId = :sessionId")
+    suspend fun updateLocalQty(assetId: String, sessionId: String, qty: Int)
+
     // Получение активов конкретной сессии с сортировкой
     @Query("SELECT * FROM assets WHERE sessionId = :sessionId ORDER BY name ASC")
     fun getAssetsBySessionFlow(sessionId: String): Flow<List<AssetEntity>>
@@ -25,4 +28,32 @@ interface AssetDao {
     // Обновление данных с сервера после успешной синхронизации
     @Query("UPDATE assets SET serverScannedQty = :serverQty WHERE id = :assetId")
     suspend fun updateServerQty(assetId: String, serverQty: Int)
+
+    // Поиск по assetId (Int)
+    @Query("SELECT * FROM assets WHERE sessionId = :sessionId AND assetId = :assetId LIMIT 1")
+    suspend fun findByAssetId(sessionId: String, assetId: Int?): AssetEntity?
+
+    // Поиск по materialId
+    @Query("SELECT * FROM assets WHERE sessionId = :sessionId AND materialId = :materialId LIMIT 1")
+    suspend fun findByMaterialId(sessionId: String, materialId: String): AssetEntity?
+
+    // Поиск по serialNumber
+    @Query("SELECT * FROM assets WHERE sessionId = :sessionId AND serialNumber = :serialNumber LIMIT 1")
+    suspend fun findBySerialNumber(sessionId: String, serialNumber: String): AssetEntity?
+
+    // Поиск по inventoryId
+    @Query("SELECT * FROM assets WHERE sessionId = :sessionId AND inventoryId = :inventoryId LIMIT 1")
+    suspend fun findByInventoryId(sessionId: String, inventoryId: String): AssetEntity?
+
+    // Обновление hasPendingChanges (после синхронизации)
+    @Query("UPDATE assets SET hasPendingChanges = :hasPending WHERE id = :assetId AND sessionId = :sessionId")
+    suspend fun updatePendingFlag(assetId: String, sessionId: String, hasPending: Boolean)
+
+    // Обновление isChecked
+    @Query("UPDATE assets SET isChecked = :isChecked, localScannedQty = :qty WHERE id = :assetId AND sessionId = :sessionId")
+    suspend fun updateChecked(assetId: String, sessionId: String, isChecked: Boolean, qty: Int)
+
+    // Обновление примечания
+    @Query("UPDATE assets SET note = :note WHERE id = :assetId AND sessionId = :sessionId")
+    suspend fun updateNote(assetId: String, sessionId: String, note: String?)
 }

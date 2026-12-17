@@ -13,5 +13,8 @@ data class ScanActionEntity(
     val quantity: Int = 1,           // Количество за одно сканирование
     val timestamp: Long = System.currentTimeMillis(),
     val syncStatus: String = "PENDING", // PENDING, SYNCING, SYNCED, FAILED
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+
+    val inventorizationId: Int? = null,     // ID элемента инвентаризации (для sync-batch)
+    val retryCount: Int = 0                 // Количество попыток (для exponential backoff)
 )

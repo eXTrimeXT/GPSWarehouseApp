@@ -61,12 +61,17 @@ private const val TAG = "INVENTORY_SCREEN"
 @Composable
 fun InventorizationItemsScreen(
     sessionId: Int,
+    isCompleted: Boolean,
     highlightInventorizationId: Int? = null,
     navController: NavHostController,
     assetViewModel: AssetViewModel,
     mainViewModel: MainViewModel
 ) {
     val uiState by assetViewModel.inventorizationItemsUiState.collectAsState()
+
+    val sessionAssets by assetViewModel.sessionAssets.collectAsState()
+    val pendingActionsCount by assetViewModel.pendingActionsCount.collectAsState()
+
     val context = LocalContext.current
     val scannerManager = remember { ScannerManager(context) }
     val focusManager = LocalFocusManager.current
@@ -106,13 +111,13 @@ fun InventorizationItemsScreen(
     var isRequestInFlight by remember { mutableStateOf(false) }
 
     // Статус сессии
-    val inventorizationSessions by assetViewModel.inventorizationSessions.collectAsState()
+//    val inventorizationSessions by assetViewModel.inventorizationSessions.collectAsState()
 
     // Используем firstOrNull, чтобы избежать краша, если список пуст или элемент еще не загружен
-    val currentSession = inventorizationSessions?.firstOrNull { it.sessionId == sessionId }
-    val isCompleted = currentSession?.status == "completed"
+//    val currentSession = inventorizationSessions?.firstOrNull { it.sessionId == sessionId }
+//    val isCompleted = currentSession?.status == "completed"
 
-    Log.d(TAG, "isCompleted = $isCompleted, session found: ${currentSession != null}")
+    Log.d(TAG, "isCompleted = $isCompleted")
 
     // === ХЕЛПЕР: сброс всех фильтров ===
     fun resetAllFilters() {
@@ -194,112 +199,131 @@ fun InventorizationItemsScreen(
         }
 
         // === 2. Локально не нашли — ищем на сервере ===
+//        scope.launch {
+//            isSearching = true
+//            try {
+//                val (foundAsset, usedValue) = assetViewModel.findAssetByScanValue(scannedValue)
+//                Log.d(
+//                    TAG,
+//                    "processScannedData: findAssetByScanValue -> assetId=${foundAsset?.assetId}, materialId=${foundAsset?.materialId}, usedValue=$usedValue"
+//                )
+//
+//                if (foundAsset == null) {
+//                    Toast.makeText(
+//                        context,
+//                        "Актив '$scannedValue' не найден",
+//                        Toast.LENGTH_LONG
+//                    ).show()
+//                    return@launch
+//                }
+//
+//                // === 3. Ищем строку инвентаризации в сессии ===
+//                val foundItem = assetViewModel.findInventorizationItemByAsset(
+//                    sessionId = sessionId,
+//                    asset = foundAsset,
+//                    usedValue = usedValue
+//                )
+//                Log.d(
+//                    TAG,
+//                    "processScannedData: findInventorizationItemByAsset -> inventorizationId=${foundItem?.inventorizationId}"
+//                )
+//
+//                if (foundItem == null) {
+//                    Toast.makeText(
+//                        context,
+//                        "Актив '${foundAsset.name ?: scannedValue}' не входит в эту сессию инвентаризации",
+//                        Toast.LENGTH_LONG
+//                    ).show()
+//                    return@launch
+//                }
+//
+//                // === 4. Элемент найден. Проверяем, виден ли он в текущем списке ===
+//                val inCurrentList = currentState.items.any {
+//                    it.inventorizationId == foundItem.inventorizationId
+//                }
+//
+//                if (inCurrentList) {
+//                    // Уже в списке — выделяем сразу
+//                    toggleSelection(foundItem)
+//                } else {
+//                    // Элемент скрыт фильтрами или на другой странице.
+//                    // Заполняем фильтры значениями найденного актива, чтобы список сузился,
+//                    // и запоминаем ID для выделения после перезагрузки.
+//                    Toast.makeText(
+//                        context,
+//                        "Актив найден. Применяем фильтры...",
+//                        Toast.LENGTH_SHORT
+//                    ).show()
+//
+//                    // Заполняем ОДНО самое надёжное поле (по приоритету уникальности)
+//                    when {
+//                        !foundItem.inventoryId.isNullOrBlank() -> {
+//                            Log.d(TAG, "applyFilters: inventoryId=${foundItem.inventoryId}")
+//                            searchQuery = ""
+//                            serialNumber = ""
+//                            materialId = ""
+//                            isCheckedFilter = null
+//                            inventoryId = foundItem.inventoryId
+//                        }
+//
+//                        !foundItem.serialNumber.isNullOrBlank() -> {
+//                            Log.d(TAG, "applyFilters: serialNumber=${foundItem.serialNumber}")
+//                            searchQuery = ""
+//                            inventoryId = ""
+//                            materialId = ""
+//                            isCheckedFilter = null
+//                            serialNumber = foundItem.serialNumber
+//                        }
+//
+//                        !foundItem.materialId.isNullOrBlank() -> {
+//                            Log.d(TAG, "applyFilters: materialId=${foundItem.materialId}")
+//                            searchQuery = ""
+//                            inventoryId = ""
+//                            serialNumber = ""
+//                            isCheckedFilter = null
+//                            materialId = foundItem.materialId
+//                        }
+//
+//                        else -> {
+//                            // Fallback — по названию
+//                            Log.d(TAG, "applyFilters: searchQuery=${foundItem.assetName}")
+//                            inventoryId = ""
+//                            serialNumber = ""
+//                            materialId = ""
+//                            isCheckedFilter = null
+//                            searchQuery = foundItem.assetName
+//                        }
+//                    }
+//
+//                    pendingSelectAssetId = foundItem.inventorizationId
+//                    currentPage = 1
+//                }
+//            } catch (e: Exception) {
+//                Log.e(TAG, "processScannedData: ошибка поиска", e)
+//                Toast.makeText(context, "Ошибка поиска: ${e.message}", Toast.LENGTH_SHORT).show()
+//            } finally {
+//                isSearching = false
+//            }
+//        }
         scope.launch {
-            isSearching = true
-            try {
-                val (foundAsset, usedValue) = assetViewModel.findAssetByScanValue(scannedValue)
-                Log.d(
-                    TAG,
-                    "processScannedData: findAssetByScanValue -> assetId=${foundAsset?.assetId}, materialId=${foundAsset?.materialId}, usedValue=$usedValue"
-                )
-
-                if (foundAsset == null) {
-                    Toast.makeText(
-                        context,
-                        "Актив '$scannedValue' не найден",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return@launch
-                }
-
-                // === 3. Ищем строку инвентаризации в сессии ===
-                val foundItem = assetViewModel.findInventorizationItemByAsset(
-                    sessionId = sessionId,
-                    asset = foundAsset,
-                    usedValue = usedValue
-                )
-                Log.d(
-                    TAG,
-                    "processScannedData: findInventorizationItemByAsset -> inventorizationId=${foundItem?.inventorizationId}"
-                )
-
-                if (foundItem == null) {
-                    Toast.makeText(
-                        context,
-                        "Актив '${foundAsset.name ?: scannedValue}' не входит в эту сессию инвентаризации",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return@launch
-                }
-
-                // === 4. Элемент найден. Проверяем, виден ли он в текущем списке ===
-                val inCurrentList = currentState.items.any {
-                    it.inventorizationId == foundItem.inventorizationId
-                }
-
-                if (inCurrentList) {
-                    // Уже в списке — выделяем сразу
-                    toggleSelection(foundItem)
-                } else {
-                    // Элемент скрыт фильтрами или на другой странице.
-                    // Заполняем фильтры значениями найденного актива, чтобы список сузился,
-                    // и запоминаем ID для выделения после перезагрузки.
-                    Toast.makeText(
-                        context,
-                        "Актив найден. Применяем фильтры...",
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                    // Заполняем ОДНО самое надёжное поле (по приоритету уникальности)
-                    when {
-                        !foundItem.inventoryId.isNullOrBlank() -> {
-                            Log.d(TAG, "applyFilters: inventoryId=${foundItem.inventoryId}")
-                            searchQuery = ""
-                            serialNumber = ""
-                            materialId = ""
-                            isCheckedFilter = null
-                            inventoryId = foundItem.inventoryId
-                        }
-
-                        !foundItem.serialNumber.isNullOrBlank() -> {
-                            Log.d(TAG, "applyFilters: serialNumber=${foundItem.serialNumber}")
-                            searchQuery = ""
-                            inventoryId = ""
-                            materialId = ""
-                            isCheckedFilter = null
-                            serialNumber = foundItem.serialNumber
-                        }
-
-                        !foundItem.materialId.isNullOrBlank() -> {
-                            Log.d(TAG, "applyFilters: materialId=${foundItem.materialId}")
-                            searchQuery = ""
-                            inventoryId = ""
-                            serialNumber = ""
-                            isCheckedFilter = null
-                            materialId = foundItem.materialId
-                        }
-
-                        else -> {
-                            // Fallback — по названию
-                            Log.d(TAG, "applyFilters: searchQuery=${foundItem.assetName}")
-                            inventoryId = ""
-                            serialNumber = ""
-                            materialId = ""
-                            isCheckedFilter = null
-                            searchQuery = foundItem.assetName
-                        }
-                    }
-
-                    pendingSelectAssetId = foundItem.inventorizationId
-                    currentPage = 1
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "processScannedData: ошибка поиска", e)
-                Toast.makeText(context, "Ошибка поиска: ${e.message}", Toast.LENGTH_SHORT).show()
-            } finally {
-                isSearching = false
+            // 1. Ищем в Room (по всем активам сессии)
+            val foundAsset = assetViewModel.findAssetInSession(sessionId.toString(), scannedValue)
+            if (foundAsset != null) {
+                // Нашли в Room — выделяем
+                val dto = assetViewModel.assetEntityToDto(foundAsset)
+                toggleSelection(dto)
+                return@launch
             }
+
+            // 2. Не нашли в Room — fallback на сервер (если онлайн)
+//            if (assetViewModel.isNetworkAvailable()) {
+                val (foundAssetDto, usedValue) = assetViewModel.findAssetByScanValue(scannedValue)
+                // ... старый код ...
+//            } else {
+//                Toast.makeText(context, "Актив '$scannedValue' не найден в сессии", Toast.LENGTH_LONG).show()
+//            }
         }
+
     }
 
     // ==================== Диалог камеры ====================
@@ -320,10 +344,17 @@ fun InventorizationItemsScreen(
 
             // Опционально: можно принудительно запустить одну синхронизацию прямо сейчас,
             // если есть несохраненные действия и есть сеть
-            val pendingCount = assetViewModel.pendingActionsCount.value
+//            val pendingCount = assetViewModel.pendingActionsCount.value
 //            if (pendingCount > 0 && networkMonitor.isCurrentlyConnected()) {
-//                assetViewModel.syncWithServer(assetViewModel.getToken())
+                assetViewModel.syncWithServer(assetViewModel.getToken())
 //            }
+        }
+    }
+
+    LaunchedEffect(sessionId) {
+        val token = assetViewModel.getToken()
+        if (token.isNotEmpty()) {
+            assetViewModel.initializeSession(sessionId.toString(), token)
         }
     }
 
@@ -372,7 +403,7 @@ fun InventorizationItemsScreen(
         )
         isRequestInFlight = true
         try {
-            assetViewModel.loadInventorizationSessions(sessionId = sessionId)
+//            assetViewModel.loadInventorizationSessions(sessionId = sessionId)
             assetViewModel.loadInventorizationItems(
                 sessionId = sessionId,
                 page = currentPage,
@@ -549,6 +580,14 @@ fun InventorizationItemsScreen(
                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 }
             )
+            scope.launch {
+                assetViewModel.scanItem(
+                    sessionId = sessionId.toString(),
+                    assetId = asset.inventorizationId.toString(),
+                    materialId = asset.materialId,
+                    quantityFact = qty  // передаём введённое количество
+                )
+            }
         },
         onShowCompleteDialogChange = { showCompleteDialog = it },
         onCompleteSession = {
@@ -1216,7 +1255,7 @@ fun InventoryItemCard(
 }
 
 // ==================== PREVIEWS ====================
-@Preview(device = "spec:width=1080px,height=2740px,dpi=440")
+@Preview(device = "spec:width=1080px,height=3040px,dpi=440")
 @Composable
 private fun InventorizationItemsContentPreview() {
     MaterialTheme {
@@ -1264,7 +1303,7 @@ private fun InventorizationItemsContentPreview() {
                             serialNumber = "serial_number",
                             inventoryId = "inv_number",
                             assetName = "Клавиатура",
-                            isChecked = false,
+                            isChecked = true,
                             quantity = 20,
                             quantityFact = null,
                             checkedByFullName = "ФИО",
@@ -1309,7 +1348,7 @@ private fun InventorizationItemsContentPreview() {
                 searchQuery = "",
                 onLoadMore = {},
                 onToggleFilters = {},
-                isFiltersExpanded = true,
+                isFiltersExpanded = false,
                 onSearchQueryChange = { _ -> },
                 currentPage = 1,
                 isCheckedFilter = null,

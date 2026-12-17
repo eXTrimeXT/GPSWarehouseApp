@@ -505,22 +505,29 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     composable(
-                                        route = "inventorization_items/{sessionId}",
-                                        arguments = listOf(navArgument("sessionId") { type = NavType.IntType })
+                                        route = "inventorization_items/{sessionId}/{isCompleted}",
+                                        arguments = listOf(
+                                            navArgument("sessionId") { type = NavType.IntType },
+                                            navArgument("isCompleted") { type = NavType.BoolType }
+                                        )
                                     ) { backStackEntry ->
                                         val assetViewModel: AssetViewModel = hiltViewModel()
                                         val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
+//                                        val isCompleted = backStackEntry.arguments?.getString("isCompleted")?.toBoolean() ?: false
+                                        val isCompleted = backStackEntry.arguments?.getBoolean("isCompleted") ?: false
                                         InventorizationItemsScreen(
                                             sessionId = sessionId,
+                                            isCompleted = isCompleted,
                                             navController = navController,
                                             assetViewModel = assetViewModel,
                                             mainViewModel = mainViewModel
                                         )
                                     }
                                     composable(
-                                        route = "inventorization_items/{sessionId}?highlightId={highlightId}",
+                                        route = "inventorization_items/{sessionId}/{isCompleted}?highlightId={highlightId}",
                                         arguments = listOf(
                                             navArgument("sessionId") { type = NavType.IntType },
+                                            navArgument("isCompleted") { type = NavType.BoolType },
                                             navArgument("highlightId") {
                                                 type = NavType.StringType
                                                 nullable = true
@@ -530,10 +537,13 @@ class MainActivity : ComponentActivity() {
                                     ) { backStackEntry ->
                                         val assetViewModel: AssetViewModel = hiltViewModel()
                                         val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
+//                                        val isCompleted = backStackEntry.arguments?.getString("isCompleted")?.toBoolean() ?: false
+                                        val isCompleted = backStackEntry.arguments?.getBoolean("isCompleted") ?: false
                                         val highlightIdStr = backStackEntry.arguments?.getString("highlightId")
                                         val highlightId = highlightIdStr?.toIntOrNull()
                                         InventorizationItemsScreen(
                                             sessionId = sessionId,
+                                            isCompleted = isCompleted,
                                             highlightInventorizationId = highlightId,
                                             navController = navController,
                                             assetViewModel = assetViewModel,
