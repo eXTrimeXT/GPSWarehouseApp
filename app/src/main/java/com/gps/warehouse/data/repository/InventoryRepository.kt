@@ -1,7 +1,7 @@
 package com.gps.warehouse.data.repository
 
 import android.util.Log
-import com.gps.warehouse.data.local.assets_inventorization.dao.AppDatabase
+import com.gps.warehouse.data.local.assets_inventorization.database.AppDatabase
 import com.gps.warehouse.data.local.assets_inventorization.entity.AssetEntity
 import com.gps.warehouse.data.local.assets_inventorization.entity.InventorySessionEntity
 import com.gps.warehouse.data.local.assets_inventorization.entity.ScanActionEntity
@@ -50,11 +50,11 @@ class InventoryRepository @Inject constructor(
         return assetDao.getAssetsBySessionFlow(sessionId)
     }
 
-//    suspend fun findAssetInSession(sessionId: String, code: String): AssetEntity? {
-//        return withContext(Dispatchers.IO) {
-//            assetDao.findAssetInSession(sessionId, code)
-//        }
-//    }
+    suspend fun findAssetInSession(sessionId: String, code: String): AssetEntity? {
+        return withContext(Dispatchers.IO) {
+            assetDao.findAssetInSession(sessionId, code)
+        }
+    }
 
     // --- Оффлайн Сканирование (Outbox Pattern) ---
 

@@ -22,13 +22,19 @@ object WorkManagerModule {
             .build()
     }
 
+//    @Provides
+//    @Singleton
+//    fun provideWorkManager(
+//        @ApplicationContext context: Context,
+//        config: Configuration
+//    ): WorkManager {
+//        WorkManager.initialize(context, config)
+//        return WorkManager.getInstance(context)
+//    }
+
     @Provides
     @Singleton
-    fun provideWorkManager(
-        @ApplicationContext context: Context,
-        config: Configuration
-    ): WorkManager {
-        WorkManager.initialize(context, config)
-        return WorkManager.getInstance(context)
+    fun provideWorkManager(@ApplicationContext context: Context): WorkManager {
+        return WorkManager.getInstance(context)  // ← getInstance, не initialize
     }
 }
