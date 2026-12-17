@@ -5,7 +5,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
-
 }
 
 val localProperties = Properties()
@@ -102,6 +101,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.car.ui.lib)
+    implementation(libs.androidx.hilt.common)
 //    implementation(libs.androidx.compose.remote.creation.core)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -121,7 +121,7 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)
     // Для Превью
     // androidTestImplementation(libs.hilt.android.testing)
-    // ksp(libs.hilt.compiler)
+//     ksp(libs.hilt.compiler)
 
     // Retrofit + OkHttp
     implementation(libs.retrofit2.retrofit)
@@ -151,8 +151,21 @@ dependencies {
     // Lifecycle (для HandleScanResult)
     implementation(libs.androidx.lifecycle.runtime.compose)
 
-    // ─── Room ───
+    // Room
+//    implementation(libs.androidx.room.runtime)
+//    implementation(libs.androidx.room.ktx)
+//    ksp(libs.androidx.room.compiler)
+    // Room
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+
+    // Hilt
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.androidx.hilt.navigation.compose)
+
+    // Hilt + WorkManager Integration
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.hilt.compiler) // Компилятор Hilt обрабатывает и @HiltWorker
 }

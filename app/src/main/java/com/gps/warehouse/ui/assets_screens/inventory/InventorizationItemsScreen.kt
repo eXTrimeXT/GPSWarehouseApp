@@ -39,6 +39,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
+import androidx.work.WorkManager
 import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
 import com.gps.warehouse.ui.AssetViewModel
 import com.gps.warehouse.ui.viewmodels.MainViewModel
@@ -71,6 +72,7 @@ fun InventorizationItemsScreen(
     val focusManager = LocalFocusManager.current
     val quantityFocusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
+    val workManager = WorkManager.getInstance(context)
 
     // Индикатор серверного поиска при сканировании
     var isSearching by remember { mutableStateOf(false) }
@@ -309,6 +311,20 @@ fun InventorizationItemsScreen(
                 showCameraDialog = false
             }
         )
+    }
+
+    LaunchedEffect(uiState) {
+        // Если мы загрузили список активов (значит сессия активна), планируем синхронизацию
+        if (uiState is AssetViewModel.AssetUiState.InventorizationItemsLoaded) {
+            assetViewModel.scheduleInventorySync(workManager)
+
+            // Опционально: можно принудительно запустить одну синхронизацию прямо сейчас,
+            // если есть несохраненные действия и есть сеть
+            val pendingCount = assetViewModel.pendingActionsCount.value
+//            if (pendingCount > 0 && networkMonitor.isCurrentlyConnected()) {
+//                assetViewModel.syncWithServer(assetViewModel.getToken())
+//            }
+        }
     }
 
     // ==================== Фокус на поле ввода количества ====================

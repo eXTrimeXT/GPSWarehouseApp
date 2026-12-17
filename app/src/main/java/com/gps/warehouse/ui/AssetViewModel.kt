@@ -3,8 +3,15 @@ package com.gps.warehouse.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.NetworkType.CONNECTED
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import com.google.gson.Gson
 import com.gps.warehouse.data.local.LocalStorage
+import com.gps.warehouse.data.local.assets_inventorization.entity.AssetEntity
 import com.gps.warehouse.data.remote.AssetApiService
 import com.gps.warehouse.data.remote.assets_dto.AssetResponseDto
 import com.gps.warehouse.data.remote.assets_dto.AssetTypeDto
@@ -39,7 +46,9 @@ import com.gps.warehouse.data.remote.assets_dto.SapAssetClassDto
 import com.gps.warehouse.data.remote.assets_dto.TransferActionRequestDto
 import com.gps.warehouse.data.remote.assets_dto.UpdateItemNoteRequestDto
 import com.gps.warehouse.data.remote.assets_dto.map.Workshop
+import com.gps.warehouse.data.repository.InventoryRepository
 import com.gps.warehouse.utils.NetworkMonitor
+import com.gps.warehouse.workers.assets_inventorization.InventorySyncWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -68,7 +77,9 @@ private const val TAG = "AssetViewModel"
 class AssetViewModel @Inject constructor(
     private val localStorage: LocalStorage,
     private val assetApiService: AssetApiService,
-    private val networkMonitor: NetworkMonitor
+    private val networkMonitor: NetworkMonitor,
+    private val inventoryRepository: InventoryRepository,
+    private val workManager: WorkManager
 ) : ViewModel() {
 
     sealed class AssetUiState {
@@ -282,6 +293,16 @@ class AssetViewModel @Inject constructor(
     // Уведомления (NotificationsScreen)
     private val _notificationsUiState = MutableStateFlow<AssetUiState>(AssetUiState.Idle)
     val notificationsUiState = _notificationsUiState.asStateFlow()
+
+
+    // Новая логика оффлайн режима для инвентаризации
+    // Состояние для списка активов текущей сессии
+    private val _sessionAssets = MutableStateFlow<List<AssetEntity>>(emptyList())
+    val sessionAssets = _sessionAssets.asStateFlow()
+
+    // Состояние для количества несохраненных действий (для индикатора оффлайна)
+    private val _pendingActionsCount = MutableStateFlow(0)
+    val pendingActionsCount = _pendingActionsCount.asStateFlow()
 
 
     // Вспомогательная функция парсинга ошибок
@@ -1162,6 +1183,117 @@ class AssetViewModel @Inject constructor(
             }
         }
     }
+
+
+
+
+    // ================== Оффлайн режим инвентаризации ==================
+    /**
+     * Инициализация сессии: скачиваем данные с сервера и сохраняем в Room.
+     * Вызывается один раз при выборе сессии.
+     */
+    fun initializeSession(sessionId: String, token: String) {
+        viewModelScope.launch {
+            try {
+                // 1. Получаем список с сервера (через ваш существующий ApiService)
+                val serverItems = assetApiService.getInventorizationSessionItems(
+                    token = "Bearer $token",
+                    sessionId = sessionId.toInt()
+                )
+
+                // 2. Маппим DTO в Entity для Room
+                val localAssets = serverItems.items.map { item ->
+                    AssetEntity(
+                        id = item.assetId?.toString() ?: item.materialId ?: "",
+                        sessionId = sessionId,
+                        materialId = item.materialId,
+                        serialNumber = item.serialNumber, // если есть в DTO
+                        name = item.assetName,
+                        expectedQty = item.quantity ?: 1
+                    )
+                }
+
+                // 3. Сохраняем в локальный кэш
+                inventoryRepository.cacheAssetsForSession(localAssets)
+
+                // 4. Подписываемся на обновления из БД
+                observeSessionAssets(sessionId)
+
+            } catch (e: Exception) {
+                Log.e(TAG, "Ошибка инициализации сессии", e)
+                // Обработка ошибки...
+            }
+        }
+    }
+
+    /**
+     * Подписка на изменения списка активов в Room.
+     * UI будет обновляться автоматически при каждом сканировании.
+     */
+    private fun observeSessionAssets(sessionId: String) {
+        viewModelScope.launch {
+            inventoryRepository.getAssetsBySessionFlow(sessionId).collect { assets ->
+                _sessionAssets.value = assets
+            }
+        }
+
+        // Также следим за очередью действий
+        viewModelScope.launch {
+            inventoryRepository.getPendingActionsCountFlow().collect { count ->
+                _pendingActionsCount.value = count
+            }
+        }
+    }
+
+    /**
+     * Основная функция сканирования.
+     * Работает мгновенно, даже без интернета.
+     */
+    fun scanItem(sessionId: String, assetId: String, materialId: String?) {
+        viewModelScope.launch {
+            inventoryRepository.processOfflineScan(
+                sessionId = sessionId,
+                assetId = assetId,
+                materialId = materialId
+            )
+        }
+    }
+
+    /**
+     * Ручной запуск синхронизации (или вызов из WorkManager).
+     */
+    fun syncWithServer(token: String) {
+        viewModelScope.launch {
+            inventoryRepository.syncPendingActions(token)
+        }
+    }
+
+    fun scheduleInventorySync(workManager: WorkManager) {
+        // Ограничения: работа только при подключении к сети
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(CONNECTED)
+            .build()
+
+        // Запускаем задачу каждые 15 минут (минимальный интервал для PeriodicWorkRequest)
+        // Но благодаря setInitialDelay она сработает сразу при появлении сети, если есть PENDING действия
+        val syncRequest = PeriodicWorkRequestBuilder<InventorySyncWorker>(
+            repeatInterval = 15, repeatIntervalTimeUnit = TimeUnit.MINUTES
+        )
+            .setConstraints(constraints)
+            .setBackoffCriteria(
+                androidx.work.BackoffPolicy.EXPONENTIAL,
+                1, TimeUnit.MINUTES
+            )
+            .build()
+
+        workManager.enqueueUniquePeriodicWork(
+            "inventory_sync_work",
+            ExistingPeriodicWorkPolicy.KEEP, // Не перезапускать, если уже есть
+            syncRequest
+        )
+    }
+    // ================== Оффлайн режим инвентаризации ==================
+
 
     // ================== Уведомления ==================
     fun loadNotifications(assetId: Int? = null, sessionId: Int? = null) {
