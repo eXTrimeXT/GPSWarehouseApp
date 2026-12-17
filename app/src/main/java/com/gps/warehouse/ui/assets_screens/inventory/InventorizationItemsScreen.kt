@@ -110,13 +110,6 @@ fun InventorizationItemsScreen(
     var currentPage by remember { mutableIntStateOf(1) }
     var isRequestInFlight by remember { mutableStateOf(false) }
 
-    // Статус сессии
-//    val inventorizationSessions by assetViewModel.inventorizationSessions.collectAsState()
-
-    // Используем firstOrNull, чтобы избежать краша, если список пуст или элемент еще не загружен
-//    val currentSession = inventorizationSessions?.firstOrNull { it.sessionId == sessionId }
-//    val isCompleted = currentSession?.status == "completed"
-
     Log.d(TAG, "isCompleted = $isCompleted")
 
     // === ХЕЛПЕР: сброс всех фильтров ===
@@ -344,10 +337,10 @@ fun InventorizationItemsScreen(
 
             // Опционально: можно принудительно запустить одну синхронизацию прямо сейчас,
             // если есть несохраненные действия и есть сеть
-//            val pendingCount = assetViewModel.pendingActionsCount.value
-//            if (pendingCount > 0 && networkMonitor.isCurrentlyConnected()) {
+            val pendingCount = assetViewModel.pendingActionsCount.value
+            if (pendingCount > 0 && mainViewModel.isCurrentlyConnected()) {
                 assetViewModel.syncWithServer(assetViewModel.getToken())
-//            }
+            }
         }
     }
 

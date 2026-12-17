@@ -119,8 +119,7 @@ class InventoryRepository @Inject constructor(
     // Синхронизация с Сервером
     /**
      * Отправляет все pending действия на сервер.
-     * В идеале здесь должен быть вызов нового эндпоинта /sync-batch,
-     * но пока используем поштучную отправку через существующий API для совместимости.
+     * здесь вызов нового эндпоинта /sync-batch,
      */
     suspend fun syncPendingActions(token: String) {
         if (!networkMonitor.isCurrentlyConnected()) return
