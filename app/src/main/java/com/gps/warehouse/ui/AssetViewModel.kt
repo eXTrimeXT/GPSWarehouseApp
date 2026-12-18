@@ -1465,6 +1465,11 @@ class AssetViewModel @Inject constructor(
                 onSuccess()
             } catch (e: CancellationException) {
                 throw e   // отмена — не ошибка, пробрасываем
+            } catch (e: ConnectException) {
+                val msg = "Нет сети! Сохраняем локально!"
+                Log.e(TAG, "checkInventorizationItem: $msg", e)
+                onError(msg)
+//                throw e // отмена — не ошибка, пробрасываем
             } catch (e: Exception) {
                 val msg = getErrorMessage(e) ?: "Ошибка проверки актива"
                 Log.e(TAG, "checkInventorizationItem: $msg", e)
