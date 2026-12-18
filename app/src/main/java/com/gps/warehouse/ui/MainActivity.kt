@@ -513,7 +513,6 @@ class MainActivity : ComponentActivity() {
                                     ) { backStackEntry ->
                                         val assetViewModel: AssetViewModel = hiltViewModel()
                                         val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
-//                                        val isCompleted = backStackEntry.arguments?.getString("isCompleted")?.toBoolean() ?: false
                                         val isCompleted = backStackEntry.arguments?.getBoolean("isCompleted") ?: false
                                         InventorizationItemsScreen(
                                             sessionId = sessionId,
@@ -537,7 +536,6 @@ class MainActivity : ComponentActivity() {
                                     ) { backStackEntry ->
                                         val assetViewModel: AssetViewModel = hiltViewModel()
                                         val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
-//                                        val isCompleted = backStackEntry.arguments?.getString("isCompleted")?.toBoolean() ?: false
                                         val isCompleted = backStackEntry.arguments?.getBoolean("isCompleted") ?: false
                                         val highlightIdStr = backStackEntry.arguments?.getString("highlightId")
                                         val highlightId = highlightIdStr?.toIntOrNull()

@@ -28,6 +28,7 @@ import com.gps.warehouse.data.remote.gps_dto.InventoryOrderDto
 import com.gps.warehouse.data.remote.gps_dto.MaterialDto
 import com.gps.warehouse.data.remote.gps_dto.OrderDto
 import com.gps.warehouse.data.remote.gps_dto.PermissionDepartmentDto
+import com.gps.warehouse.data.remote.gps_dto.UserProfileResponse
 import com.gps.warehouse.data.remote.gps_dto.WarehouseMaterialDto
 import com.gps.warehouse.data.remote.gps_dto.WmsItemDto
 import com.gps.warehouse.utils.AppThemeMode
@@ -145,11 +146,6 @@ class LocalStorage @Inject constructor(private val context: Context) {
             .apply()
     }
 
-    fun getCachedBmList(): List<BmListDto> {
-        val json = cachePrefs.getString("cache_bm_list", null) ?: return emptyList()
-        return try { gson.fromJson(json, object : TypeToken<List<BmListDto>>() {}.type) } catch (e: Exception) { emptyList() }
-    }
-
     fun getCachedPermissions(): List<PermissionDto> {
         val json = cachePrefs.getString("cache_permissions", null) ?: return emptyList()
         return try { gson.fromJson(json, object : TypeToken<List<PermissionDto>>() {}.type) } catch (e: Exception) { emptyList() }
@@ -162,6 +158,58 @@ class LocalStorage @Inject constructor(private val context: Context) {
 
     fun getCachedIsAssetsAdmin(): Boolean {
         return cachePrefs.getBoolean("cache_is_assets_admin", false)
+    }
+
+    fun saveUserProfileCache(profile: UserProfileResponse) {
+        val json = gson.toJson(profile)
+        Log.d("LocalStorage", "Сохраняю профиль в кэш, длина JSON: ${json.length}")
+        cachePrefs.edit()
+            .putString("cache_user_profile", json)
+            .apply()
+    }
+
+    fun getCachedUserProfile(): UserProfileResponse? {
+        val json = cachePrefs.getString("cache_user_profile", null)
+        return try {
+            if (json != null) gson.fromJson(json, UserProfileResponse::class.java) else null
+        } catch (e: Exception) {
+            null
+        }
+//        return gson.fromJson(json, UserProfileResponse::class.java)
+    }
+
+    fun clearUserProfileCache() {
+        cachePrefs.edit().remove("cache_user_profile").apply()
+        cachePrefs.edit().clear().apply()
+        Log.d("LocalStorage", "Все кэши пользователя очищены")
+    }
+
+    // ======================== КЭШ ПРАВ ДОСТУПА (GPS) ========================
+    fun saveGpsPermissionsCache(bmList: List<BmListDto>, permissions: List<String>) {
+        cachePrefs.edit()
+            .putString("cache_bm_list", gson.toJson(bmList))
+            .putString("cache_gps_permissions", gson.toJson(permissions))
+            .apply()
+    }
+
+    fun getCachedBmList(): List<BmListDto> {
+        val json = cachePrefs.getString("cache_bm_list", null)
+        return try {
+            if (json != null) gson.fromJson(json, object : TypeToken<List<BmListDto>>() {}.type) ?: emptyList()
+            else emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun getCachedGpsPermissions(): List<String> {
+        val json = cachePrefs.getString("cache_gps_permissions", null)
+        return try {
+            if (json != null) gson.fromJson(json, object : TypeToken<List<String>>() {}.type) ?: emptyList()
+            else emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     // ======================== КЭШ МОБИЛЬНЫХ УСТРОЙСТВ ========================

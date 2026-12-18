@@ -44,4 +44,19 @@ interface ScanActionDao {
     // Получить количество pending для сессии
     @Query("SELECT COUNT(*) FROM scan_actions WHERE sessionId = :sessionId AND syncStatus = 'PENDING'")
     fun getPendingCountBySessionFlow(sessionId: String): Flow<Int>
+
+    // Сбрасываем hasPendingSync только у тех активов, у которых НЕТ PENDING сканов:
+    @Query("""
+    UPDATE assets 
+    SET hasPendingSync = 0 
+    WHERE id IN (
+        SELECT assetId FROM scan_actions 
+        WHERE sessionId = :sessionId AND syncStatus = 'SYNCED'
+    )
+    AND id NOT IN (
+        SELECT assetId FROM scan_actions 
+        WHERE sessionId = :sessionId AND syncStatus = 'PENDING'
+    )
+""")
+    suspend fun resetPendingSyncFlagsForSynced(sessionId: String)
 }

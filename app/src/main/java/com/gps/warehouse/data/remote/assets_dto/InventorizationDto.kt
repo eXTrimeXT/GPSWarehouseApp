@@ -79,7 +79,8 @@ data class InventorizationItemDto(
     @SerializedName("quantity") val quantity: Int?,
     @SerializedName("quantity_fact") val quantityFact: Int?,
     @SerializedName("checked_by_full_name") val checkedByFullName: String?,
-    @SerializedName("note") val note: String?
+    @SerializedName("note") val note: String?,
+    val hasPendingSync: Boolean = false // Поле в Room для отображения иконки синхронизации
 )
 
 data class UpdateItemNoteRequestDto(

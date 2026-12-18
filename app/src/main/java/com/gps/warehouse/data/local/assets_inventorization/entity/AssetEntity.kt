@@ -21,4 +21,5 @@ data class AssetEntity(
     val hasPendingChanges: Boolean = false, // Есть ли pending-сканы
     val note: String? = null,               // Примечание
     val localUpdatedAt: Long = System.currentTimeMillis(),
-    )
+    val hasPendingSync: Boolean = false,
+)

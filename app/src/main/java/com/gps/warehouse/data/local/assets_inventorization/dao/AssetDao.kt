@@ -14,8 +14,12 @@ interface AssetDao {
     @Query("UPDATE assets SET localScannedQty = localScannedQty + :qty WHERE id = :assetId AND sessionId = :sessionId")
     suspend fun incrementLocalQty(assetId: String, sessionId: String, qty: Int)
 
-    @Query("UPDATE assets SET localScannedQty = :qty, isChecked = 1, hasPendingChanges = 1 WHERE id = :assetId AND sessionId = :sessionId")
-    suspend fun updateLocalQty(assetId: String, sessionId: String, qty: Int)
+//    @Query("UPDATE assets SET localScannedQty = :qty, isChecked = 1, hasPendingChanges = 1 WHERE id = :assetId AND sessionId = :sessionId")
+//    suspend fun updateLocalQty(assetId: String, sessionId: String, qty: Int)
+
+    // Новый метод DAO для атомарного обновления
+     @Query("UPDATE assets SET localScannedQty = :qty, isChecked = 1, hasPendingSync = 1 WHERE id = :assetId AND sessionId = :sessionId")
+     suspend fun updateLocalQtyAndSetPending(assetId: String, sessionId: String, qty: Int)
 
     // Получение активов конкретной сессии с сортировкой
     @Query("SELECT * FROM assets WHERE sessionId = :sessionId ORDER BY name ASC")
@@ -56,4 +60,17 @@ interface AssetDao {
     // Обновление примечания
     @Query("UPDATE assets SET note = :note WHERE id = :assetId AND sessionId = :sessionId")
     suspend fun updateNote(assetId: String, sessionId: String, note: String?)
+
+    // Все активы конкретной сессии одним списком.
+    @Query("SELECT * FROM assets WHERE sessionId = :sessionId ORDER BY inventorizationId ASC")
+    fun getAllAssetsBySessionFlow(sessionId: String): Flow<List<AssetEntity>>
+
+    @Query("UPDATE assets SET hasPendingSync = 1 WHERE id = :assetId AND sessionId = :sessionId")
+    suspend fun setPendingSyncFlag(assetId: String, sessionId: String)
+
+    @Query("UPDATE assets SET hasPendingSync = 0 WHERE id IN (:assetIds) AND sessionId = :sessionId")
+    suspend fun clearPendingSyncFlags(assetIds: List<String>, sessionId: String)
+
+    @Query("DELETE FROM assets WHERE sessionId = :sessionId")
+    suspend fun clearAssetsBySession(sessionId: String)
 }

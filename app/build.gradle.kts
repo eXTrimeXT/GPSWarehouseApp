@@ -102,6 +102,7 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.car.ui.lib)
     implementation(libs.androidx.hilt.common)
+//    implementation(libs.androidx.compose.animation.core)
 //    implementation(libs.androidx.compose.remote.creation.core)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

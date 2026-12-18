@@ -30,6 +30,8 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.net.ssl.SSLHandshakeException
 
+private const val TAG = "MainViewModel"
+
 @HiltViewModel
 class MainViewModel @Inject constructor(
     private val localStorage: LocalStorage,
@@ -316,6 +318,13 @@ class MainViewModel @Inject constructor(
     var currentInventoryWarehouse: String? = null
     var isInventoryActive: Boolean = true
 
+    // Состояние сети
+    private val _isOnline = MutableStateFlow(true)
+//    val isOnline = _isOnline.asStateFlow()
+
+    val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
     // ==================== INIT ====================
     init {
         viewModelScope.launch {
@@ -393,14 +402,14 @@ class MainViewModel @Inject constructor(
         return true
     }
 
-    fun logout() {
-        viewModelScope.launch {
-            localStorage.clearToken()
-            currentToken = null
-            _sessionState.value = SessionState.Expired
-            Log.e("MainViewModel", "logout: Токен очищен. Выполняется автовыход.")
-        }
-    }
+//    fun logout() {
+//        viewModelScope.launch {
+//            localStorage.clearToken()
+//            currentToken = null
+//            _sessionState.value = SessionState.Expired
+//            Log.e("MainViewModel", "logout: Токен очищен. Выполняется автовыход.")
+//        }
+//    }
 
     suspend fun getTokenOrThrow(): String {
         if (currentToken.isNullOrEmpty() && localStorage.getToken().isNullOrEmpty()) {
@@ -468,25 +477,100 @@ class MainViewModel @Inject constructor(
     }
 
     // ==================== ПРОФИЛЬ / PERMISSIONS ====================
+//    fun loadUserProfile() {
+//        viewModelScope.launch {
+//            _profileState.value = ProfileState.Loading
+//            val hasCache = _bmList.value.isNotEmpty() || _gpsPermissions.value.isNotEmpty()
+//            try {
+//                val gpsProfile = apiService.getUserProfile(GetUserProfileRequest(getTokenOrThrow()))
+//                val storages = gpsProfile.warehousePermissions
+//                val isAssetsAdmin = gpsProfile.assets?.role == "ADMIN"
+//                val permissions = gpsProfile.assets?.types ?: emptyList()
+//                val permissionDepartments = gpsProfile.permissionDepartments ?: emptyList()
+//                val bmList = gpsProfile.bmList ?: emptyList()
+//
+//                _userProfile.value = gpsProfile
+//                if (storages != null) _availableWarehouses.value = storages
+//                _userIsAssetsAdmin.value = isAssetsAdmin
+//                _gpsPermissions.value = permissions
+//                _permissionDepartments.value = permissionDepartments
+//                _bmList.value = bmList
+//
+//                localStorage.saveProfileCache(
+//                    bmList = bmList,
+//                    permissions = permissions,
+//                    permissionDepartments = permissionDepartments,
+//                    isAssetsAdmin = isAssetsAdmin
+//                )
+//
+//                _profileState.value = ProfileState.Loaded(gpsProfile)
+//            } catch (e: CancellationException) {
+//                throw e
+//            } catch (e: Exception) {
+//                Log.e("MainViewModel", "Ошибка загрузки профиля (используем кэш)", e)
+//                if (!hasCache) {
+//                    // Ничего не пишем в _uiState — профиль не критичен для UI
+//                }
+//            }
+//        }
+//    }
+
     fun loadUserProfile() {
         viewModelScope.launch {
             _profileState.value = ProfileState.Loading
-            val hasCache = _bmList.value.isNotEmpty() || _gpsPermissions.value.isNotEmpty()
+
+            // 1. Пытаемся загрузить ВСЕ данные из кэша (и профиль, и права отдельно)
+            val cachedProfile = localStorage.getCachedUserProfile()
+            val cachedBmList = localStorage.getCachedBmList()
+            val cachedPermissions = localStorage.getCachedPermissions()
+            val cachedDepts = localStorage.getCachedPermissionDepartments()
+            val cachedIsAdmin = localStorage.getCachedIsAssetsAdmin()
+
+            val hasCache = cachedProfile != null || cachedBmList.isNotEmpty()
+
+            if (hasCache) {
+                // Показываем профиль, если есть
+                if (cachedProfile != null) {
+                    _userProfile.value = cachedProfile
+                }
+
+                // ВАЖНО: Права загружаем из отдельных ключей (как в рабочей v1),
+                // так как они надежнее для UI меню
+                _bmList.value = cachedBmList
+                _gpsPermissions.value = cachedPermissions
+                _permissionDepartments.value = cachedDepts
+                _userIsAssetsAdmin.value = cachedIsAdmin
+
+                if (cachedProfile != null) _profileState.value = ProfileState.Loaded(cachedProfile)
+
+                Log.d(TAG, "Данные профиля и прав загружены из кэша")
+            } else {
+                _profileState.value = ProfileState.Idle // Ждем сети
+            }
+
+            // 2. Если нет сети, выходим (мы уже показали кэш)
+            if (!networkMonitor.isCurrentlyConnected()) {
+                if (!hasCache) {
+                    _profileState.value = ProfileState.Error("Нет сети и нет сохраненных данных")
+                }
+                return@launch
+            }
+
+            // 3. Загружаем свежие данные с сервера
             try {
-                val gpsProfile = apiService.getUserProfile(GetUserProfileRequest(getTokenOrThrow()))
-                val storages = gpsProfile.warehousePermissions
-                val isAssetsAdmin = gpsProfile.assets?.role == "ADMIN"
-                val permissions = gpsProfile.assets?.types ?: emptyList()
-                val permissionDepartments = gpsProfile.permissionDepartments ?: emptyList()
-                val bmList = gpsProfile.bmList ?: emptyList()
+                val freshProfile = apiService.getUserProfile(GetUserProfileRequest(getTokenOrThrow()))
 
-                _userProfile.value = gpsProfile
-                if (storages != null) _availableWarehouses.value = storages
-                _userIsAssetsAdmin.value = isAssetsAdmin
-                _gpsPermissions.value = permissions
-                _permissionDepartments.value = permissionDepartments
-                _bmList.value = bmList
+                // Извлекаем права
+                val bmList = freshProfile.bmList ?: emptyList()
+                val permissions = freshProfile.permissions ?: emptyList()
+                val permissionDepartments = freshProfile.permissionDepartments ?: emptyList()
+                // Определяем админа по роли (как в v1)
+                val isAssetsAdmin = freshProfile.assets?.role == "ADMIN"
 
+                // Сохраняем ВЕСЬ профиль целиком (для экрана профиля)
+                localStorage.saveUserProfileCache(freshProfile)
+
+                // Сохраняем права ОТДЕЛЬНО (для надежности меню и фильтров)
                 localStorage.saveProfileCache(
                     bmList = bmList,
                     permissions = permissions,
@@ -494,15 +578,36 @@ class MainViewModel @Inject constructor(
                     isAssetsAdmin = isAssetsAdmin
                 )
 
-                _profileState.value = ProfileState.Loaded(gpsProfile)
+                // Обновляем StateFlow свежими данными
+                _userProfile.value = freshProfile
+                _bmList.value = bmList
+                _gpsPermissions.value = permissions
+                _permissionDepartments.value = permissionDepartments
+                _userIsAssetsAdmin.value = isAssetsAdmin
+
+                _profileState.value = ProfileState.Loaded(freshProfile)
+                Log.d(TAG, "Профиль и права успешно обновлены с сервера")
+
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e("MainViewModel", "Ошибка загрузки профиля (используем кэш)", e)
+                Log.e(TAG, "Ошибка загрузки профиля", e)
+                // Если кэша не было вообще, показываем ошибку
                 if (!hasCache) {
-                    // Ничего не пишем в _uiState — профиль не критичен для UI
+                    _profileState.value = ProfileState.Error(e.message ?: "Ошибка загрузки профиля")
                 }
             }
+        }
+    }
+
+    // При логауте очищаем кэш профиля
+    fun logout() {
+        viewModelScope.launch {
+            localStorage.clearToken()
+            localStorage.clearUserProfileCache()
+            currentToken = null
+            _sessionState.value = SessionState.Expired
+            Log.e("MainViewModel", "logout: Токен и профиль очищены.")
         }
     }
 
@@ -559,6 +664,7 @@ class MainViewModel @Inject constructor(
 
     // Метод проверки наличия сети
     fun isCurrentlyConnected(): Boolean {
+        _isOnline.value = networkMonitor.isCurrentlyConnected()
         return networkMonitor.isCurrentlyConnected()
     }
 

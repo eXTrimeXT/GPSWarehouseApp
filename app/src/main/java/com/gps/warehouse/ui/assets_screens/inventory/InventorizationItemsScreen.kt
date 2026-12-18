@@ -3,16 +3,20 @@ package com.gps.warehouse.ui.assets_screens.inventory
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -51,8 +55,10 @@ import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SapBadge
 import com.gps.warehouse.ui.components.SplashLoadingScreen
 import com.gps.warehouse.utils.InventoryQrParser
+import com.gps.warehouse.utils.NetworkMonitor
 import com.gps.warehouse.utils.ScannerManager
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 private const val TAG = "INVENTORY_SCREEN"
 
@@ -110,6 +116,9 @@ fun InventorizationItemsScreen(
     var currentPage by remember { mutableIntStateOf(1) }
     var isRequestInFlight by remember { mutableStateOf(false) }
 
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
     Log.d(TAG, "isCompleted = $isCompleted")
 
     // === ХЕЛПЕР: сброс всех фильтров ===
@@ -164,7 +173,7 @@ fun InventorizationItemsScreen(
             return
         }
 
-        // === 1. Быстрый локальный поиск в ТЕКУЩЕМ списке ===
+        // === 1. Быстрый локальный поиск в ТЕКУЩЕМ списке (UI) ===
         val foundLocally = currentState.items.find {
             (it.assetId != null && it.assetId.toString() == scannedValue) ||
                     (it.materialId != null && it.materialId.equals(
@@ -191,132 +200,102 @@ fun InventorizationItemsScreen(
             return
         }
 
-        // === 2. Локально не нашли — ищем на сервере ===
-//        scope.launch {
-//            isSearching = true
-//            try {
-//                val (foundAsset, usedValue) = assetViewModel.findAssetByScanValue(scannedValue)
-//                Log.d(
-//                    TAG,
-//                    "processScannedData: findAssetByScanValue -> assetId=${foundAsset?.assetId}, materialId=${foundAsset?.materialId}, usedValue=$usedValue"
-//                )
-//
-//                if (foundAsset == null) {
-//                    Toast.makeText(
-//                        context,
-//                        "Актив '$scannedValue' не найден",
-//                        Toast.LENGTH_LONG
-//                    ).show()
-//                    return@launch
-//                }
-//
-//                // === 3. Ищем строку инвентаризации в сессии ===
-//                val foundItem = assetViewModel.findInventorizationItemByAsset(
-//                    sessionId = sessionId,
-//                    asset = foundAsset,
-//                    usedValue = usedValue
-//                )
-//                Log.d(
-//                    TAG,
-//                    "processScannedData: findInventorizationItemByAsset -> inventorizationId=${foundItem?.inventorizationId}"
-//                )
-//
-//                if (foundItem == null) {
-//                    Toast.makeText(
-//                        context,
-//                        "Актив '${foundAsset.name ?: scannedValue}' не входит в эту сессию инвентаризации",
-//                        Toast.LENGTH_LONG
-//                    ).show()
-//                    return@launch
-//                }
-//
-//                // === 4. Элемент найден. Проверяем, виден ли он в текущем списке ===
-//                val inCurrentList = currentState.items.any {
-//                    it.inventorizationId == foundItem.inventorizationId
-//                }
-//
-//                if (inCurrentList) {
-//                    // Уже в списке — выделяем сразу
-//                    toggleSelection(foundItem)
-//                } else {
-//                    // Элемент скрыт фильтрами или на другой странице.
-//                    // Заполняем фильтры значениями найденного актива, чтобы список сузился,
-//                    // и запоминаем ID для выделения после перезагрузки.
-//                    Toast.makeText(
-//                        context,
-//                        "Актив найден. Применяем фильтры...",
-//                        Toast.LENGTH_SHORT
-//                    ).show()
-//
-//                    // Заполняем ОДНО самое надёжное поле (по приоритету уникальности)
-//                    when {
-//                        !foundItem.inventoryId.isNullOrBlank() -> {
-//                            Log.d(TAG, "applyFilters: inventoryId=${foundItem.inventoryId}")
-//                            searchQuery = ""
-//                            serialNumber = ""
-//                            materialId = ""
-//                            isCheckedFilter = null
-//                            inventoryId = foundItem.inventoryId
-//                        }
-//
-//                        !foundItem.serialNumber.isNullOrBlank() -> {
-//                            Log.d(TAG, "applyFilters: serialNumber=${foundItem.serialNumber}")
-//                            searchQuery = ""
-//                            inventoryId = ""
-//                            materialId = ""
-//                            isCheckedFilter = null
-//                            serialNumber = foundItem.serialNumber
-//                        }
-//
-//                        !foundItem.materialId.isNullOrBlank() -> {
-//                            Log.d(TAG, "applyFilters: materialId=${foundItem.materialId}")
-//                            searchQuery = ""
-//                            inventoryId = ""
-//                            serialNumber = ""
-//                            isCheckedFilter = null
-//                            materialId = foundItem.materialId
-//                        }
-//
-//                        else -> {
-//                            // Fallback — по названию
-//                            Log.d(TAG, "applyFilters: searchQuery=${foundItem.assetName}")
-//                            inventoryId = ""
-//                            serialNumber = ""
-//                            materialId = ""
-//                            isCheckedFilter = null
-//                            searchQuery = foundItem.assetName
-//                        }
-//                    }
-//
-//                    pendingSelectAssetId = foundItem.inventorizationId
-//                    currentPage = 1
-//                }
-//            } catch (e: Exception) {
-//                Log.e(TAG, "processScannedData: ошибка поиска", e)
-//                Toast.makeText(context, "Ошибка поиска: ${e.message}", Toast.LENGTH_SHORT).show()
-//            } finally {
-//                isSearching = false
-//            }
-//        }
+        // === 2. Локально не нашли — ищем в Room (полная база сессии) ===
         scope.launch {
-            // 1. Ищем в Room (по всем активам сессии)
-            val foundAsset = assetViewModel.findAssetInSession(sessionId.toString(), scannedValue)
-            if (foundAsset != null) {
-                // Нашли в Room — выделяем
-                val dto = assetViewModel.assetEntityToDto(foundAsset)
+            val foundInRoom = assetViewModel.findAssetInSession(sessionId.toString(), scannedValue)
+            if (foundInRoom != null) {
+                // Нашли в Room — конвертируем в DTO и выделяем
+                val dto = assetViewModel.assetEntityToDto(foundInRoom)
                 toggleSelection(dto)
                 return@launch
             }
 
-            // 2. Не нашли в Room — fallback на сервер (если онлайн)
-//            if (assetViewModel.isNetworkAvailable()) {
-                val (foundAssetDto, usedValue) = assetViewModel.findAssetByScanValue(scannedValue)
-                // ... старый код ...
-//            } else {
-//                Toast.makeText(context, "Актив '$scannedValue' не найден в сессии", Toast.LENGTH_LONG).show()
-//            }
-        }
+            // === 3. Не нашли в Room — fallback на сервер (если онлайн) ===
+            // Проверяем наличие сети перед запросом
+            if (!mainViewModel.isCurrentlyConnected()) {
+                Toast.makeText(
+                    context,
+                    "Актив не найден локально. Нет подключения к сети.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
 
+            isSearching = true
+            try {
+                val (foundAssetDto, usedValue) = assetViewModel.findAssetByScanValue(scannedValue)
+
+                if (foundAssetDto == null) {
+                    Toast.makeText(
+                        context,
+                        "Актив '$scannedValue' не найден в системе",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+
+                // Ищем строку инвентаризации в этой сессии по найденному активу
+                val foundItem = assetViewModel.findInventorizationItemByAsset(
+                    sessionId = sessionId,
+                    asset = foundAssetDto,
+                    usedValue = usedValue
+                )
+
+                if (foundItem == null) {
+                    Toast.makeText(
+                        context,
+                        "Актив '${foundAssetDto.name ?: scannedValue}' не входит в эту сессию",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+
+                // Элемент найден на сервере и относится к сессии.
+                // Проверяем, виден ли он в текущем UI-списке (может быть скрыт фильтрами)
+                val inCurrentList = currentState.items.any {
+                    it.inventorizationId == foundItem.inventorizationId
+                }
+
+                if (inCurrentList) {
+                    // Уже в списке — просто выделяем
+                    toggleSelection(foundItem)
+                } else {
+                    // Элемент есть в сессии, но скрыт фильтрами или на другой странице.
+                    // Автоматически применяем фильтры, чтобы пользователь его увидел.
+                    Toast.makeText(
+                        context,
+                        "Актив найден. Применяем фильтры...",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    // Сбрасываем остальные фильтры и ставим один точный
+                    searchQuery = ""
+                    serialNumber = ""
+                    materialId = ""
+                    isCheckedFilter = null
+
+                    when {
+                        !foundItem.inventoryId.isNullOrBlank() -> inventoryId =
+                            foundItem.inventoryId
+
+                        !foundItem.serialNumber.isNullOrBlank() -> serialNumber =
+                            foundItem.serialNumber
+
+                        !foundItem.materialId.isNullOrBlank() -> materialId = foundItem.materialId
+                        else -> searchQuery = foundItem.assetName
+                    }
+
+                    pendingSelectAssetId = foundItem.inventorizationId
+                    currentPage = 1 // Сброс страницы, так как фильтры изменились
+                }
+
+            } catch (e: Exception) {
+                Log.e(TAG, "processScannedData: ошибка поиска на сервере", e)
+                Toast.makeText(context, "Ошибка поиска: ${e.message}", Toast.LENGTH_SHORT).show()
+            } finally {
+                isSearching = false
+            }
+        }
     }
 
     // ==================== Диалог камеры ====================
@@ -339,7 +318,7 @@ fun InventorizationItemsScreen(
             // если есть несохраненные действия и есть сеть
             val pendingCount = assetViewModel.pendingActionsCount.value
             if (pendingCount > 0 && mainViewModel.isCurrentlyConnected()) {
-                assetViewModel.syncWithServer(assetViewModel.getToken())
+                assetViewModel.syncWithServer()
             }
         }
     }
@@ -387,16 +366,29 @@ fun InventorizationItemsScreen(
         serialNumber,
         materialId,
         isCheckedFilter,
-        currentPage
+        isOnline
     ) {
-        Log.d(
-            TAG,
-            "loadLaunchedEffect -> page=$currentPage, search='$searchQuery', inv='$inventoryId', " +
-                    "sn='$serialNumber', materialId='$materialId', isChecked=$isCheckedFilter"
-        )
-        isRequestInFlight = true
-        try {
-//            assetViewModel.loadInventorizationSessions(sessionId = sessionId)
+        val hasFilters = !searchQuery.isBlank() ||
+                !inventoryId.isBlank() ||
+                !serialNumber.isBlank() ||
+                !materialId.isBlank() ||
+                isCheckedFilter != null
+
+        // ЛОГИКА ВЫБОРА РЕЖИМА:
+        // 1. Если есть фильтры ИЛИ нет сети -> Используем мощный оффлайн-поиск по Room
+        // 2. Если нет фильтров И есть сеть -> Можно использовать старую пагинацию (опционально)
+
+        if (hasFilters || !isOnline) {
+            assetViewModel.loadInventorizationItemsWithOfflineSupport(
+                sessionId = sessionId.toString(),
+                name = searchQuery.takeIf { it.isNotBlank() },
+                inventoryId = inventoryId.takeIf { it.isNotBlank() },
+                serialNumber = serialNumber.takeIf { it.isNotBlank() },
+                materialId = materialId.takeIf { it.isNotBlank() },
+                isChecked = isCheckedFilter
+            )
+        } else {
+            // Старая логика пагинации для чистого списка онлайн
             assetViewModel.loadInventorizationItems(
                 sessionId = sessionId,
                 page = currentPage,
@@ -414,8 +406,15 @@ fun InventorizationItemsScreen(
                         materialId.isBlank() &&
                         isCheckedFilter == null,
             )
-        } finally {
-            isRequestInFlight = false
+        }
+    }
+
+    // === ЛОГИКА АВТОМАТИЧЕСКОЙ СИНХРОНИЗАЦИИ ПРИ ПОЯВЛЕНИИ СЕТИ ===
+    LaunchedEffect(isOnline, pendingActionsCount) {
+        // Если сеть появилась И есть что отправлять И сессия не завершена
+        if (isOnline && pendingActionsCount > 0 && !isCompleted) {
+            Log.d(TAG, "Network restored or pending actions detected. Starting auto-sync.")
+            assetViewModel.syncWithServer()
         }
     }
 
@@ -524,6 +523,15 @@ fun InventorizationItemsScreen(
         isFiltersExpanded = isFiltersExpanded,
         onToggleFilters = { isFiltersExpanded = !isFiltersExpanded },
         onResetFilters = { resetAllFilters() },
+
+        // Статус синхронизации
+        pendingActionsCount = pendingActionsCount,
+        isOnline = isOnline,
+        onSyncClick = {
+            if (isOnline && !isCompleted && pendingActionsCount > 0) {
+                assetViewModel.syncWithServer()
+            }
+        },
 
         // Пагинация
         onLoadMore = {
@@ -659,6 +667,11 @@ fun InventorizationItemsContent(
     onToggleFilters: () -> Unit,
     onResetFilters: () -> Unit,
 
+    // Статус синхронизации
+    pendingActionsCount: Int,
+    isOnline: Boolean,
+    onSyncClick: () -> Unit,
+
     // Пагинация
     onLoadMore: () -> Unit,
     currentPage: Int,
@@ -725,6 +738,14 @@ fun InventorizationItemsContent(
                 } else null
             )
 
+            SyncStatusBar(
+                pendingCount = pendingActionsCount,
+                isOnline = isOnline,
+                isSessionCompleted = isCompleted,
+                modifier = Modifier.clickable { onSyncClick() },
+                onSyncClick = onSyncClick
+            )
+
             // === Поле поиска + иконка фильтров ===
             OutlinedTextField(
                 value = searchQuery,
@@ -732,7 +753,7 @@ fun InventorizationItemsContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Поиск...") },
+                placeholder = { Text("Поиск активов внутри сессии...") },
                 leadingIcon = {
                     Icon(
                         Icons.Default.Search,
@@ -916,7 +937,7 @@ fun InventorizationItemsContent(
                     } else {
                         val bottomPadding = if (cameraScanEnabled) 80.dp else 16.dp
                         Text(
-                            text = "Загружено: ${items.size} / ${uiState.total}",
+                            text = "Найдено: ${items.size} / ${uiState.total}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
@@ -948,26 +969,27 @@ fun InventorizationItemsContent(
                                     onConfirmClick = onConfirmClick,
                                     focusRequester = if (selectedAsset?.inventorizationId == item.inventorizationId) quantityFocusRequester else null,
                                     isLoading = isSavingFact && selectedAsset?.inventorizationId == item.inventorizationId,
-                                    onLongClick = { onNoteLongClick(item) }
+                                    onLongClick = { onNoteLongClick(item) },
+                                    hasPendingSync = item.hasPendingSync
                                 )
                             }
 
                             // Индикатор подгрузки
-                            if (items.size >= currentPage * 50) {
-                                item {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 16.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(24.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                    }
-                                }
-                            }
+//                            if (items.size >= currentPage * 50) {
+//                                item {
+//                                    Box(
+//                                        modifier = Modifier
+//                                            .fillMaxWidth()
+//                                            .padding(vertical = 16.dp),
+//                                        contentAlignment = Alignment.Center
+//                                    ) {
+//                                        CircularProgressIndicator(
+//                                            modifier = Modifier.size(24.dp),
+//                                            strokeWidth = 2.dp
+//                                        )
+//                                    }
+//                                }
+//                            }
                         }
                     }
                 }
@@ -1049,6 +1071,204 @@ fun InventorizationItemsContent(
 }
 
 // ==================== КАРТОЧКА АКТИВА ====================
+//@Composable
+//fun InventoryItemCard(
+//    item: InventorizationItemDto,
+//    isSelected: Boolean,
+//    onClick: () -> Unit,
+//    onLongClick: () -> Unit = {},
+//    inputQty: String = "",
+//    onQtyChange: (String) -> Unit = {},
+//    onConfirmClick: () -> Unit = {},
+//    focusRequester: FocusRequester? = null,
+//    isLoading: Boolean = false
+//) {
+//    var textFieldValue by remember(inputQty) {
+//        mutableStateOf(TextFieldValue(text = inputQty, selection = TextRange(inputQty.length)))
+//    }
+//    LaunchedEffect(inputQty) {
+//        textFieldValue = TextFieldValue(text = inputQty, selection = TextRange(inputQty.length))
+//    }
+//
+//    val containerColor = when {
+//        isSelected -> if (item.isChecked) MaterialTheme.colorScheme.tertiaryContainer
+//        else MaterialTheme.colorScheme.primaryContainer
+//        else -> MaterialTheme.colorScheme.surface
+//    }
+//
+//    Card(
+//        modifier = Modifier
+//            .fillMaxWidth()
+//            .combinedClickable(
+//                onClick = onClick,
+//                onLongClick = {
+//                    // Лёгкая вибрация для тактильного отклика
+//                    android.os.VibrationEffect.createOneShot(
+//                        30,
+//                        android.os.VibrationEffect.DEFAULT_AMPLITUDE
+//                    )
+//                    onLongClick()
+//                }
+//            ),
+//        colors = CardDefaults.cardColors(containerColor = containerColor),
+//        elevation = CardDefaults.cardElevation(2.dp)
+//    ) {
+//        Column(modifier = Modifier.padding(16.dp)) {
+//            // === Шапка: название + статус + SAP ===
+//            Row(verticalAlignment = Alignment.CenterVertically) {
+//                Text(
+//                    item.assetName,
+//                    modifier = Modifier.weight(0.75f),
+//                    style = MaterialTheme.typography.titleMedium,
+//                    fontWeight = FontWeight.Bold
+//                )
+//                Spacer(Modifier.width(8.dp))
+//                Icon(
+//                    imageVector = if (item.isChecked) Icons.Default.CheckCircle else Icons.Default.Error,
+//                    contentDescription = if (item.isChecked) "Сверено" else "Не сверено",
+//                    tint = if (item.isChecked) Color(0, 150, 0, 255) else Color.Red,
+//                    modifier = Modifier
+//                        .size(20.dp)
+//                        .weight(0.1f)
+//                )
+//                if (item.materialId != null) SapBadge()
+//            }
+//
+//            Text("Asset ID: ${item.assetId ?: "Не указан"}",
+//                style = MaterialTheme.typography.bodyMedium,
+//                color = MaterialTheme.colorScheme.primary)
+//            Text("Номер SAP: ${item.materialId ?: "Не указан"}",
+//                style = MaterialTheme.typography.bodyMedium,
+//                color = MaterialTheme.colorScheme.primary)
+//            item.serialNumber?.let { Text("Серийный номер: $it", style = MaterialTheme.typography.bodyMedium) }
+//            item.inventoryId?.let { Text("Инв. номер: $it", style = MaterialTheme.typography.bodyMedium) }
+//            item.checkedByFullName?.let { Text("Отсканировал: $it", style = MaterialTheme.typography.bodyMedium) }
+//
+//            // === КОМПАКТНОЕ ОТОБРАЖЕНИЕ ПРИМЕЧАНИЯ ===
+//            val hasNote = !item.note.isNullOrBlank()
+//            Surface(
+//                modifier = Modifier
+//                    .fillMaxWidth()
+//                    .padding(top = 8.dp)
+//                    .combinedClickable(
+//                        onClick = {}, // клик по note не делает ничего, чтобы не конфликтовать с карточкой
+//                        onLongClick = onLongClick
+//                    ),
+//                shape = RoundedCornerShape(8.dp),
+//                color = if (hasNote) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+//                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+//            ) {
+//                Row(
+//                    modifier = Modifier
+//                        .fillMaxWidth()
+//                        .padding(horizontal = 10.dp, vertical = 6.dp),
+//                    verticalAlignment = Alignment.CenterVertically
+//                ) {
+//                    Icon(
+//                        imageVector = Icons.Default.EditNote,
+//                        contentDescription = "Примечание",
+//                        tint = if (hasNote) MaterialTheme.colorScheme.secondary
+//                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+//                        modifier = Modifier.size(16.dp)
+//                    )
+//                    Spacer(Modifier.width(6.dp))
+//                    Text(
+//                        text = if (hasNote) item.note!! else "Нет примечания • долгое нажатие, чтобы добавить",
+//                        style = MaterialTheme.typography.bodySmall,
+//                        color = if (hasNote) MaterialTheme.colorScheme.onSecondaryContainer
+//                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+//                        maxLines = 2,
+//                        overflow = TextOverflow.Ellipsis,
+//                        modifier = Modifier.weight(1f)
+//                    )
+//                }
+//            }
+//
+//            Spacer(modifier = Modifier.height(8.dp))
+//
+//            // === План / Факт ===
+//            Row(
+//                modifier = Modifier.fillMaxWidth(),
+//                horizontalArrangement = Arrangement.SpaceBetween,
+//                verticalAlignment = Alignment.CenterVertically
+//            ) {
+//                Text("План: ${item.quantity ?: 0}", style = MaterialTheme.typography.bodySmall)
+//                Spacer(modifier = Modifier.width(16.dp))
+//
+//                if (isSelected) {
+//                    Row(
+//                        verticalAlignment = Alignment.CenterVertically,
+//                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+//                        modifier = Modifier.weight(1f)
+//                    ) {
+//                        if (isLoading) {
+//                            Text("Сохранение…",
+//                                style = MaterialTheme.typography.bodySmall,
+//                                fontWeight = FontWeight.Medium,
+//                                color = MaterialTheme.colorScheme.primary)
+//                            Spacer(Modifier.width(4.dp))
+//                            CircularProgressIndicator(
+//                                modifier = Modifier.size(20.dp), strokeWidth = 2.dp,
+//                                color = MaterialTheme.colorScheme.primary
+//                            )
+//                        } else {
+//                            Text("Факт:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+//                            OutlinedTextField(
+//                                value = textFieldValue,
+//                                onValueChange = { newValue ->
+//                                    textFieldValue = newValue
+//                                    onQtyChange(newValue.text)
+//                                },
+//                                placeholder = { Text("0", style = MaterialTheme.typography.bodySmall) },
+//                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+//                                keyboardActions = KeyboardActions(onDone = { onConfirmClick() }),
+//                                modifier = Modifier
+//                                    .weight(1f)
+//                                    .height(50.dp)
+//                                    .then(
+//                                        if (focusRequester != null) Modifier.focusRequester(
+//                                            focusRequester
+//                                        ) else Modifier
+//                                    ),
+//                                singleLine = true,
+//                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+//                                colors = OutlinedTextFieldDefaults.colors(
+//                                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+//                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+//                                ),
+//                                shape = MaterialTheme.shapes.small,
+//                                enabled = !item.isChecked,
+//                            )
+//                            if (!item.isChecked) {
+//                                IconButton(
+//                                    onClick = onConfirmClick,
+//                                    enabled = textFieldValue.text.toIntOrNull() != null,
+//                                    modifier = Modifier.size(32.dp)
+//                                ) {
+//                                    Icon(
+//                                        Icons.Default.Check, "Подтвердить",
+//                                        modifier = Modifier.size(18.dp),
+//                                        tint = if (textFieldValue.text.toIntOrNull() != null)
+//                                            MaterialTheme.colorScheme.primary
+//                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+//                                    )
+//                                }
+//                            }
+//                        }
+//                    }
+//                } else {
+//                    Text(
+//                        "Факт: ${item.quantityFact ?: "–"}",
+//                        style = MaterialTheme.typography.bodySmall,
+//                        fontWeight = FontWeight.SemiBold,
+//                        color = MaterialTheme.colorScheme.primary
+//                    )
+//                }
+//            }
+//        }
+//    }
+//}
+
 @Composable
 fun InventoryItemCard(
     item: InventorizationItemDto,
@@ -1059,7 +1279,8 @@ fun InventoryItemCard(
     onQtyChange: (String) -> Unit = {},
     onConfirmClick: () -> Unit = {},
     focusRequester: FocusRequester? = null,
-    isLoading: Boolean = false
+    isLoading: Boolean = false,
+    hasPendingSync: Boolean = false
 ) {
     var textFieldValue by remember(inputQty) {
         mutableStateOf(TextFieldValue(text = inputQty, selection = TextRange(inputQty.length)))
@@ -1071,6 +1292,7 @@ fun InventoryItemCard(
     val containerColor = when {
         isSelected -> if (item.isChecked) MaterialTheme.colorScheme.tertiaryContainer
         else MaterialTheme.colorScheme.primaryContainer
+//        hasPendingSync -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f) // <-- Легкое изменение фона если есть несинхронизированные данные
         else -> MaterialTheme.colorScheme.surface
     }
 
@@ -1080,7 +1302,6 @@ fun InventoryItemCard(
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = {
-                    // Лёгкая вибрация для тактильного отклика
                     android.os.VibrationEffect.createOneShot(
                         30,
                         android.os.VibrationEffect.DEFAULT_AMPLITUDE
@@ -1089,38 +1310,112 @@ fun InventoryItemCard(
                 }
             ),
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(2.dp)
+        elevation = CardDefaults.cardElevation(if (isSelected) 4.dp else 2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // === Шапка: название + статус + SAP ===
+            // === Шапка: название + статус + SAP + Индикатор синхронизации ===
+//            Row(verticalAlignment = Alignment.CenterVertically) {
+//                Text(
+//                    item.assetName,
+//                    modifier = Modifier.weight(1f),
+//                    style = MaterialTheme.typography.titleMedium,
+//                    fontWeight = FontWeight.Bold
+//                )
+//
+//                // Индикатор локальных изменений
+//                if (hasPendingSync) {
+//                    Icon(
+//                        imageVector = Icons.Default.CloudUpload,
+//                        contentDescription = "Ожидает синхронизации",
+//                        tint = MaterialTheme.colorScheme.primary,
+//                        modifier = Modifier.size(20.dp)
+//                    )
+//                    Spacer(Modifier.width(4.dp))
+//                }
+//
+//                Spacer(Modifier.width(8.dp))
+//
+//                Icon(
+//                    imageVector = if (item.isChecked) Icons.Default.CheckCircle else Icons.Default.Error,
+//                    contentDescription = if (item.isChecked) "Сверено" else "Не сверено",
+//                    tint = if (item.isChecked) Color(0, 150, 0, 255) else Color.Red,
+//                    modifier = Modifier.size(20.dp)
+//                )
+//
+//                if (item.materialId != null) SapBadge()
+//            }
+
+// В InventoryItemCard, в шапке
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.assetName,
-                    modifier = Modifier.weight(0.75f),
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
+
                 Spacer(Modifier.width(8.dp))
+
+                // ОДНА иконка статуса с приоритетом:
+                // 1. Если есть pending sync — CloudUpload (оранжевый)
+                // 2. Если isChecked — CheckCircle (зелёный)
+                // 3. Иначе — Error (красный)
+                val (statusIcon, statusTint, statusDescription) = when {
+                    hasPendingSync -> Triple(
+                        Icons.Default.CloudUpload,
+                        Color(0xFFF57C00), // MaterialTheme.colorScheme.primary или Color(0xFFF57C00) — оранжевый
+                        "Ожидает синхронизации"
+                    )
+                    item.isChecked -> Triple(
+                        Icons.Default.CheckCircle,
+                        Color(0, 150, 0, 255),
+                        "Сверено"
+                    )
+                    else -> Triple(
+                        Icons.Default.Error,
+                        Color.Red,
+                        "Не сверено"
+                    )
+                }
+
                 Icon(
-                    imageVector = if (item.isChecked) Icons.Default.CheckCircle else Icons.Default.Error,
-                    contentDescription = if (item.isChecked) "Сверено" else "Не сверено",
-                    tint = if (item.isChecked) Color(0, 150, 0, 255) else Color.Red,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .weight(0.1f)
+                    imageVector = statusIcon,
+                    contentDescription = statusDescription,
+                    tint = statusTint,
+                    modifier = Modifier.size(20.dp)
                 )
+                Spacer(Modifier.width(8.dp))
                 if (item.materialId != null) SapBadge()
             }
 
-            Text("Asset ID: ${item.assetId ?: "Не указан"}",
+            Text(
+                "Asset ID: ${item.assetId ?: "Не указан"}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary)
-            Text("Номер SAP: ${item.materialId ?: "Не указан"}",
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                "Номер SAP: ${item.materialId ?: "Не указан"}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary)
-            item.serialNumber?.let { Text("Серийный номер: $it", style = MaterialTheme.typography.bodyMedium) }
-            item.inventoryId?.let { Text("Инв. номер: $it", style = MaterialTheme.typography.bodyMedium) }
-            item.checkedByFullName?.let { Text("Отсканировал: $it", style = MaterialTheme.typography.bodyMedium) }
+                color = MaterialTheme.colorScheme.primary
+            )
+            item.serialNumber?.let {
+                Text(
+                    "Серийный номер: $it",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            item.inventoryId?.let {
+                Text(
+                    "Инв. номер: $it",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            item.checkedByFullName?.let {
+                Text(
+                    "Отсканировал: $it",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
 
             // === КОМПАКТНОЕ ОТОБРАЖЕНИЕ ПРИМЕЧАНИЯ ===
             val hasNote = !item.note.isNullOrBlank()
@@ -1129,7 +1424,7 @@ fun InventoryItemCard(
                     .fillMaxWidth()
                     .padding(top = 8.dp)
                     .combinedClickable(
-                        onClick = {}, // клик по note не делает ничего, чтобы не конфликтовать с карточкой
+                        onClick = {},
                         onLongClick = onLongClick
                     ),
                 shape = RoundedCornerShape(8.dp),
@@ -1180,25 +1475,39 @@ fun InventoryItemCard(
                         modifier = Modifier.weight(1f)
                     ) {
                         if (isLoading) {
-                            Text("Сохранение…",
+                            Text(
+                                "Сохранение…",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary)
+                                color = MaterialTheme.colorScheme.primary
+                            )
                             Spacer(Modifier.width(4.dp))
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp), strokeWidth = 2.dp,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         } else {
-                            Text("Факт:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                "Факт:",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold
+                            )
                             OutlinedTextField(
                                 value = textFieldValue,
                                 onValueChange = { newValue ->
                                     textFieldValue = newValue
                                     onQtyChange(newValue.text)
                                 },
-                                placeholder = { Text("0", style = MaterialTheme.typography.bodySmall) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                                placeholder = {
+                                    Text(
+                                        "0",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                ),
                                 keyboardActions = KeyboardActions(onDone = { onConfirmClick() }),
                                 modifier = Modifier
                                     .weight(1f)
@@ -1292,7 +1601,7 @@ private fun InventorizationItemsContentPreview() {
                             inventorizationId = 3,
                             sessionId = 42,
                             assetId = 103,
-                            materialId = null,
+                            materialId = "8735",
                             serialNumber = "serial_number",
                             inventoryId = "inv_number",
                             assetName = "Клавиатура",
@@ -1300,7 +1609,23 @@ private fun InventorizationItemsContentPreview() {
                             quantity = 20,
                             quantityFact = null,
                             checkedByFullName = "ФИО",
-                            note = null
+                            note = null,
+                            hasPendingSync = true
+                        ),
+                        InventorizationItemDto(
+                            inventorizationId = 4,
+                            sessionId = 42,
+                            assetId = 105,
+                            materialId = "87356787",
+                            serialNumber = "serial_number",
+                            inventoryId = "inv_number",
+                            assetName = "Клавиатура",
+                            isChecked = false,
+                            quantity = 20,
+                            quantityFact = null,
+                            checkedByFullName = "ФИО",
+                            note = null,
+                            hasPendingSync = true
                         )
                     )
                 ),
@@ -1339,6 +1664,10 @@ private fun InventorizationItemsContentPreview() {
                 serialNumber = "",
                 onResetFilters = {},
                 searchQuery = "",
+                // Статус синхронизации
+                pendingActionsCount = 12,
+                isOnline = true,
+                onSyncClick = {},
                 onLoadMore = {},
                 onToggleFilters = {},
                 isFiltersExpanded = false,
@@ -1381,6 +1710,10 @@ private fun InventorizationItemsContentPreviewLoading() {
                 onRetry = {},
                 onBackClick = {},
                 onIsCheckedFilterChange = {},
+                // Статус синхронизации
+                pendingActionsCount = 12,
+                isOnline = true,
+                onSyncClick = {},
                 onLoadMore = {},
                 onMaterialIdChange = {},
                 onInventoryIdChange = {},

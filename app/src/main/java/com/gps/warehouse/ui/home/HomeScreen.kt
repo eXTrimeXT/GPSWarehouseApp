@@ -267,7 +267,7 @@ fun HomeScreenContent(
                 if (role != "VIEWER")
                 MenuButton(
                     title = "Инвентаризация",
-                    subtitle = "Сессии инвентаризации по типам",
+                    subtitle = "Сессии инвентаризаций",
                     icon = Icons.Default.RequestPage,
                     onClick = { onNavigate("inventorization_sessions") },
                     isVisible = TAB_VISIBLE
@@ -542,7 +542,7 @@ private fun HomeScreenPreview2() {
                 ),
                 gpsPermission = emptyList(),
                 assets = AssetsInfoDto(
-                    role = "VIEWER",
+                    role = "ADMIN",
                     permissions = listOf(),
                     types = listOf(
                         PermissionDto(

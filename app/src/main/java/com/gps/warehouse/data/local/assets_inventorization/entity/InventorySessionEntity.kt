@@ -5,9 +5,25 @@ import androidx.room.PrimaryKey
 
 @Entity(tableName = "inventory_sessions")
 data class InventorySessionEntity(
-    @PrimaryKey val sessionId: String, // ID сессии с сервера
-    val name: String,                  // Название сессии
-    val status: String,                // DRAFT, IN_PROGRESS, COMPLETED
-    val lastSyncedAt: Long? = null,    // Время последней успешной синхронизации
-    val isOfflineMode: Boolean = false // Флаг для UI
+    @PrimaryKey val sessionId: String,
+    val name: String,                  // assetTypeDisplayName
+    val status: String,
+    val lastSyncedAt: Long? = null,
+    val isOfflineMode: Boolean = false,
+
+    // JSON списки
+    val departmentsJson: String = "[]",
+    val materialClassesJson: String = "[]",
+    val assetTypesJson: String = "[]",
+
+    // Дополнительные поля для полного отображения
+    val assetTypeId: Int? = null,
+    val createdAt: String = "",
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val createdBy: String? = null,
+    val createdByFullName: String? = null,
+    val closedBy: String? = null,
+    val closedByFullName: String? = null,
+    val subjectToInventory: Boolean? = null,
 )

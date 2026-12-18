@@ -98,6 +98,9 @@ fun InventorizationSessionsScreen(
 
     var isSearching by remember { mutableStateOf(false) }
 
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
     // === ФИЛЬТРЫ ПОИСКА ===
     var searchQuery by remember { mutableStateOf("") }
     var inventoryId by remember { mutableStateOf("") }
@@ -116,9 +119,10 @@ fun InventorizationSessionsScreen(
     }
 
     LaunchedEffect(Unit) {
+        assetViewModel.loadInventorizationSessionsFromCacheAndNetwork()
+//        assetViewModel.loadInventorizationSessions()
         assetViewModel.loadAssetTypes()
         assetViewModel.loadAssetClasses()
-        assetViewModel.loadInventorizationSessions()
         assetViewModel.loadPermissionsDepartments()
         scannerManager.init()
     }
@@ -135,65 +139,99 @@ fun InventorizationSessionsScreen(
 
         Log.d(TAG, "processScannedData (Sessions): raw=$scannedData, parsed=$parsedValue")
 
+//        scope.launch {
+//            isSearching = true
+//            try {
+//                // 1. Используем проверенную логику поиска, чтобы определить тип и получить отформатированное значение
+//                val (foundAsset, usedValue, matchType) = assetViewModel.findAssetByScanValue(parsedValue)
+//
+//                if (foundAsset == null) {
+//                    Toast.makeText(context, "Актив '$parsedValue' не найден в системе", Toast.LENGTH_LONG).show()
+//                    isSearching = false
+//                    return@launch
+//                }
+//
+//                Log.d(TAG, "processScannedData: найдено совпадение. Тип: $matchType, Значение: $usedValue")
+//
+//                // 2. Сбрасываем ВСЕ фильтры перед новым поиском, чтобы избежать конфликтов
+//                searchQuery = ""
+//                serialNumber = ""
+//                inventoryId = ""
+//                materialId = ""
+//
+//                // 3. Заполняем ТОЛЬКО тот фильтр, который соответствует найденному типу актива
+//                when (matchType) {
+//                    ScanMatchType.SERIAL_NUMBER -> {
+//                        serialNumber = usedValue
+//                        Toast.makeText(context, "Поиск сессий по серийному номеру", Toast.LENGTH_SHORT).show()
+//                    }
+//                    ScanMatchType.INVENTORY_ID -> {
+//                        inventoryId = usedValue
+//                        Toast.makeText(context, "Поиск сессий по инв. номеру", Toast.LENGTH_SHORT).show()
+//                    }
+//                    ScanMatchType.MATERIAL_ID -> {
+//                        materialId = usedValue
+//                        Toast.makeText(context, "Поиск сессий по SAP-номеру", Toast.LENGTH_SHORT).show()
+//                    }
+//                    null -> {
+//                        // Fallback на случай непредвиденной ситуации
+//                        serialNumber = parsedValue
+//                    }
+//                }
+//
+//                // По возможности можно раскрыть панель фильтров
+//                isFiltersExpanded = false
+//
+//                // 4. Устанавливаем флаг для логики автоперехода (если найдётся ровно 1 сессия)
+//                pendingAutoNavigation = true
+//                lastScannedValue = usedValue
+//
+//                // 5. Явно вызываем загрузку сессий с применённым фильтром.
+//                // (LaunchedEffect также подхватит изменение переменных, но явный вызов здесь гарантирует немедленную реакцию)
+//                assetViewModel.loadInventorizationSessions(
+//                    page = 1,
+//                    append = false,
+//                    serialNumber = serialNumber.takeIf { it.isNotBlank() },
+//                    inventoryId = inventoryId.takeIf { it.isNotBlank() },
+//                    materialId = materialId.takeIf { it.isNotBlank() }
+//                )
+//
+//            } catch (e: Exception) {
+//                Log.e(TAG, "processScannedData: ошибка поиска сессий", e)
+//                Toast.makeText(context, "Ошибка поиска: ${e.message}", Toast.LENGTH_SHORT).show()
+//            } finally {
+//                isSearching = false
+//            }
+//        }
+
         scope.launch {
             isSearching = true
             try {
-                // 1. Используем проверенную логику поиска, чтобы определить тип и получить отформатированное значение
-                val (foundAsset, usedValue, matchType) = assetViewModel.findAssetByScanValue(parsedValue)
+                val parsedValue = InventoryQrParser.parseAny(scannedData)?.trim() ?: scannedData.trim()
+                if (parsedValue.isBlank()) return@launch
 
-                if (foundAsset == null) {
-                    Toast.makeText(context, "Актив '$parsedValue' не найден в системе", Toast.LENGTH_LONG).show()
-                    isSearching = false
-                    return@launch
+                // === ВЫЗЫВАЕМ НОВЫЙ МЕТОД ПОИСКА ===
+                val foundSession = assetViewModel.findSessionByScanValue(parsedValue)
+
+                if (foundSession != null) {
+                    Log.d(TAG, "Сессия найдена: #${foundSession.sessionId}")
+
+                    // Если найдена ровно одна сессия — переходим в нее
+                    // (Логика автоперехода уже есть в LaunchedEffect, но можно вызвать и явно)
+                    pendingAutoNavigation = true
+                    lastScannedValue = parsedValue
+
+                    // Принудительно обновляем список сессий, чтобы триггернуть LaunchedEffect
+                    // Или можем сразу перейти, если хотим мгновенной реакции:
+                    val isCompleted = foundSession.status == "completed"
+                    navController.navigate("inventorization_items/${foundSession.sessionId}/${isCompleted}")
+
+                    Toast.makeText(context, "Переход в сессию #${foundSession.sessionId}", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Сессия с активом '$parsedValue' не найдена", Toast.LENGTH_LONG).show()
                 }
-
-                Log.d(TAG, "processScannedData: найдено совпадение. Тип: $matchType, Значение: $usedValue")
-
-                // 2. Сбрасываем ВСЕ фильтры перед новым поиском, чтобы избежать конфликтов
-                searchQuery = ""
-                serialNumber = ""
-                inventoryId = ""
-                materialId = ""
-
-                // 3. Заполняем ТОЛЬКО тот фильтр, который соответствует найденному типу актива
-                when (matchType) {
-                    ScanMatchType.SERIAL_NUMBER -> {
-                        serialNumber = usedValue
-                        Toast.makeText(context, "Поиск сессий по серийному номеру", Toast.LENGTH_SHORT).show()
-                    }
-                    ScanMatchType.INVENTORY_ID -> {
-                        inventoryId = usedValue
-                        Toast.makeText(context, "Поиск сессий по инв. номеру", Toast.LENGTH_SHORT).show()
-                    }
-                    ScanMatchType.MATERIAL_ID -> {
-                        materialId = usedValue
-                        Toast.makeText(context, "Поиск сессий по SAP-номеру", Toast.LENGTH_SHORT).show()
-                    }
-                    null -> {
-                        // Fallback на случай непредвиденной ситуации
-                        serialNumber = parsedValue
-                    }
-                }
-
-                // По возможности можно раскрыть панель фильтров
-                isFiltersExpanded = false
-
-                // 4. Устанавливаем флаг для логики автоперехода (если найдётся ровно 1 сессия)
-                pendingAutoNavigation = true
-                lastScannedValue = usedValue
-
-                // 5. Явно вызываем загрузку сессий с применённым фильтром.
-                // (LaunchedEffect также подхватит изменение переменных, но явный вызов здесь гарантирует немедленную реакцию)
-                assetViewModel.loadInventorizationSessions(
-                    page = 1,
-                    append = false,
-                    serialNumber = serialNumber.takeIf { it.isNotBlank() },
-                    inventoryId = inventoryId.takeIf { it.isNotBlank() },
-                    materialId = materialId.takeIf { it.isNotBlank() }
-                )
-
             } catch (e: Exception) {
-                Log.e(TAG, "processScannedData: ошибка поиска сессий", e)
+                Log.e(TAG, "processScannedData: ошибка", e)
                 Toast.makeText(context, "Ошибка поиска: ${e.message}", Toast.LENGTH_SHORT).show()
             } finally {
                 isSearching = false
@@ -549,7 +587,7 @@ fun InventorizationSessionsContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    placeholder = { Text("Поиск...") },
+                    placeholder = { Text("Поиск активов внутри сессий...") },
                     leadingIcon = {
                         Icon(
                             Icons.Default.Search,
@@ -655,7 +693,7 @@ fun InventorizationSessionsContent(
                     }
 
                     is AssetViewModel.InventorizationUiState.SessionsLoaded -> {
-                        val items = sessions.orEmpty()
+                        val items = sessions.orEmpty().sortedByDescending { it.sessionId }
                         if (items.isEmpty()) {
                             Box(
                                 modifier = Modifier
@@ -695,21 +733,21 @@ fun InventorizationSessionsContent(
                                         }
                                     )
                                 }
-                                if (isAppending) {
-                                    item {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 16.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(24.dp),
-                                                strokeWidth = 2.dp
-                                            )
-                                        }
-                                    }
-                                }
+//                                if (isAppending) {
+//                                    item {
+//                                        Box(
+//                                            modifier = Modifier
+//                                                .fillMaxWidth()
+//                                                .padding(vertical = 16.dp),
+//                                            contentAlignment = Alignment.Center
+//                                        ) {
+//                                            CircularProgressIndicator(
+//                                                modifier = Modifier.size(24.dp),
+//                                                strokeWidth = 2.dp
+//                                            )
+//                                        }
+//                                    }
+//                                }
                             }
                         }
                     }

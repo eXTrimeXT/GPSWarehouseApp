@@ -12,9 +12,11 @@ import androidx.work.NetworkType.CONNECTED
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.google.common.reflect.TypeToken
 import com.google.gson.Gson
 import com.gps.warehouse.data.local.LocalStorage
 import com.gps.warehouse.data.local.assets_inventorization.entity.AssetEntity
+import com.gps.warehouse.data.local.assets_inventorization.entity.InventorySessionEntity
 import com.gps.warehouse.data.remote.AssetApiService
 import com.gps.warehouse.data.remote.assets_dto.AssetResponseDto
 import com.gps.warehouse.data.remote.assets_dto.AssetTypeDto
@@ -30,10 +32,12 @@ import com.gps.warehouse.data.remote.assets_dto.AssetTransferExistsResponseDto
 import com.gps.warehouse.data.remote.assets_dto.AssetTransferRequestDto
 import com.gps.warehouse.data.remote.assets_dto.AssetTransferRespondResponseDto
 import com.gps.warehouse.data.remote.assets_dto.AssetTransferResponseDto
+import com.gps.warehouse.data.remote.assets_dto.AssetTypeItemDto
 import com.gps.warehouse.data.remote.assets_dto.AssetUpdate
 import com.gps.warehouse.data.remote.assets_dto.AssetUserFullResponse
 import com.gps.warehouse.data.remote.assets_dto.CheckItemRequest
 import com.gps.warehouse.data.remote.assets_dto.ConfirmAssetRequestDto
+import com.gps.warehouse.data.remote.assets_dto.DepartmentItemDto
 import com.gps.warehouse.data.remote.assets_dto.Departments
 import com.gps.warehouse.data.remote.assets_dto.EmployeeShortResponse
 import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
@@ -41,6 +45,7 @@ import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionCreateRequ
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionDto
 import com.gps.warehouse.data.remote.assets_dto.InventorizationSessionObj
 import com.gps.warehouse.data.remote.assets_dto.InventorizationTaskStatusDto
+import com.gps.warehouse.data.remote.assets_dto.MaterialClassItemDto
 import com.gps.warehouse.data.remote.assets_dto.MvzDepartments
 import com.gps.warehouse.data.remote.assets_dto.NotificationDto
 import com.gps.warehouse.data.remote.assets_dto.PaginatedResponse
@@ -70,12 +75,14 @@ import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
 import org.json.JSONException
 import retrofit2.HttpException
+import java.net.ConnectException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.jvm.java
 
 private const val TAG = "AssetViewModel"
+private val gson = Gson()
 
 @HiltViewModel
 class AssetViewModel @Inject constructor(
@@ -846,6 +853,47 @@ class AssetViewModel @Inject constructor(
     }
 
     /**
+     * Умный поиск сессии по отсканированному коду.
+     * 1. Сначала ищет в Room (оффлайн).
+     * 2. Если не нашла и есть сеть — ищет через API.
+     */
+    suspend fun findSessionByScanValue(scannedValue: String): InventorizationSessionDto? {
+        // 1. Локальный поиск
+        val localSessionEntity = inventoryRepository.findSessionByAssetCodeLocally(scannedValue)
+        if (localSessionEntity != null) {
+            Log.d(TAG, "findSessionByScanValue: найдена локально sessionId=${localSessionEntity.sessionId}")
+            return entityToDto(localSessionEntity)
+        }
+
+        // 2. Поиск на сервере (если есть сеть)
+        if (networkMonitor.isCurrentlyConnected()) {
+            try {
+                Log.d(TAG, "findSessionByScanValue: локально не найдено, ищу на сервере...")
+                // Используем существующий метод API с фильтрами
+                val response = assetApiService.getInventorizationSessions(
+                    token = "Bearer ${getToken()}",
+                    page = 1,
+                    pageSize = 1,
+                    serialNumber = scannedValue.takeIf { it.length > 5 }, // Оптимизация: длинные коды чаще серийники
+                    inventoryId = scannedValue.takeIf { it.length in 8..12 },
+                    materialId = scannedValue.takeIf { it.length == 8 || it.length == 11 }
+                )
+
+                if (response.items.isNotEmpty()) {
+                    val serverSession = response.items.first()
+                    // Сохраняем найденную сессию в кэш для будущего оффлайна
+                    inventoryRepository.cacheSessions(listOf(dtoToEntity(serverSession)))
+                    return serverSession
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Ошибка поиска сессии на сервере", e)
+            }
+        }
+
+        return null
+    }
+
+    /**
      * Ищет строку инвентаризации в сессии по найденному на сервере активу.
      * Пробует несколько идентификаторов, т.к. getInventorizationSessionItems
      * не поддерживает фильтр по assetId.
@@ -990,13 +1038,101 @@ class AssetViewModel @Inject constructor(
                     sessionId = sessionId
                 )
             } catch (e: CancellationException) {
-                throw e   // отмена — не ошибка, пробрасываем
+                throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Ошибка загрузки элементов инвентаризации (используем кэш)", e)
-                if (cachedItems.isEmpty() && page == 1 && !append) {
+                Log.e(TAG, "Ошибка загрузки элементов инвентаризации", e)
+
+                // ГЛАВНОЕ ИСПРАВЛЕНИЕ:
+                // Если загрузка не удалась, но у нас уже есть какие-то элементы в StateFlow,
+                // мы НЕ показываем ошибку пользователю, чтобы не прерывать работу.
+                // Мы просто оставляем текущий список как есть (он может быть из Room).
+                val currentItems = _inventorizationItems.value
+                if (currentItems.isEmpty() && page == 1 && !append) {
                     _inventorizationItemsUiState.value =
                         AssetUiState.Error(getErrorMessage(e) ?: "Ошибка загрузки элементов")
+                } else {
+                    Log.d(TAG, "Загрузка не удалась, но используем имеющиеся данные (${currentItems.size} шт.)")
+                    // Опционально: можно обновить состояние, сохранив старые данные,
+                    // чтобы UI знал, что hasNext теперь false (так как мы не знаем правды от сервера)
+                    if (currentItems.isNotEmpty()) {
+                        _inventorizationItemsUiState.value = AssetUiState.InventorizationItemsLoaded(
+                            items = currentItems,
+                            total = currentItems.size,
+                            hasNext = false, // Безопаснее считать, что дальше ничего нет, если сеть отвалилась
+                            sessionId = sessionId
+                        )
+                    }
                 }
+            }
+        }
+    }
+
+
+    /**
+     * Загрузка элементов инвентаризации с поддержкой оффлайн-фильтрации.
+     * Если сеть есть — можем использовать серверную пагинацию (опционально).
+     * Если сети нет или включен режим "Локальный поиск" — фильтруем Room.
+     */
+    fun loadInventorizationItemsWithOfflineSupport(
+        sessionId: String,
+        name: String? = null,
+        inventoryId: String? = null,
+        serialNumber: String? = null,
+        materialId: String? = null,
+        isChecked: String? = null
+    ) {
+        viewModelScope.launch {
+            // Переключаем UI в состояние загрузки только если список пуст
+            if (_inventorizationItemsUiState.value !is AssetUiState.InventorizationItemsLoaded) {
+                _inventorizationItemsUiState.value = AssetUiState.Loading
+            }
+
+            // Получаем поток ВСЕХ активов из Room
+            inventoryRepository.getAllAssetsForOfflineFiltering(sessionId).collect { allAssets ->
+
+                // Применяем фильтры локально
+                val filteredAssets = allAssets.filter { asset ->
+                    var match = true
+
+                    // Фильтр по имени/поиску
+                    if (!name.isNullOrBlank()) {
+                        match = match && (asset.name?.contains(name, ignoreCase = true) == true)
+                    }
+
+                    // Фильтр по инвентарному номеру
+                    if (!inventoryId.isNullOrBlank()) {
+                        match = match && (asset.inventoryId?.contains(inventoryId, ignoreCase = true) == true)
+                    }
+
+                    // Фильтр по серийному номеру
+                    if (!serialNumber.isNullOrBlank()) {
+                        match = match && (asset.serialNumber?.contains(serialNumber, ignoreCase = true) == true)
+                    }
+
+                    // Фильтр по Material ID
+                    if (!materialId.isNullOrBlank()) {
+                        match = match && (asset.materialId?.contains(materialId, ignoreCase = true) == true)
+                    }
+
+                    // Фильтр по статусу проверки
+                    if (isChecked != null) {
+                        val isCheckRequired = isChecked == "checked"
+                        match = match && (asset.isChecked == isCheckRequired)
+                    }
+
+                    match
+                }
+
+                // Маппим отфильтрованные Entity в DTO для UI
+                val dtos = filteredAssets.map { assetEntityToDto(it) }
+
+                // Обновляем StateFlow
+                _inventorizationItemsUiState.value = AssetUiState.InventorizationItemsLoaded(
+                    items = dtos,
+                    total = dtos.size,
+                    hasNext = false, // В оффлайне пагинация не нужна, мы показали всё
+                    sessionId = sessionId.toIntOrNull() ?: 0
+                )
             }
         }
     }
@@ -1038,6 +1174,10 @@ class AssetViewModel @Inject constructor(
                 } else {
                     onError(response.message)
                 }
+            } catch (e: ConnectException) {
+                val msg = "Нет подключения к сети!"
+                Log.e(TAG, "startInventorizationSession: $msg", e)
+                onError(msg)
             } catch (e: Exception) {
                 val msg = getErrorMessage(e) ?: "Ошибка создания"
                 Log.e(TAG, "startInventorizationSession: $msg", e)
@@ -1100,6 +1240,207 @@ class AssetViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         pollingJob?.cancel()
+    }
+
+//    fun loadInventorizationSessionsFromCacheAndNetwork() {
+//        viewModelScope.launch {
+//            // 1. Сначала подписываемся на Room (показываем кэш мгновенно)
+//            launch {
+//                inventoryRepository.getLocalSessionsFlow().collect { localSessions ->
+//                    if (localSessions.isNotEmpty()) {
+//                        // Маппим Entity обратно в DTO для UI
+//                        val dtos = localSessions.sortedByDescending { it.sessionId }.map { entityToDto(it) }
+//                        _inventorizationSessions.value = dtos
+//                        // Обновляем состояние только если оно еще не Loaded или если данных стало больше
+//                        if (_inventorizationUiState.value !is InventorizationUiState.SessionsLoaded ||
+//                            (_inventorizationUiState.value as? InventorizationUiState.SessionsLoaded)?.sessions?.size != dtos.size) {
+//                            _inventorizationUiState.value = InventorizationUiState.SessionsLoaded(dtos)
+//                        }
+//                    }
+//                }
+//            }
+//
+//            // 2. Если есть сеть, обновляем данные с сервера и сохраняем в Room
+//            if (networkMonitor.isCurrentlyConnected()) {
+//                try {
+//                    val response = assetApiService.getInventorizationSessions(
+//                        token = "Bearer ${getToken()}",
+//                        page = 1,
+//                        pageSize = 100
+//                    )
+//
+//                    val serverSessions = response.items.sortedByDescending { it.sessionId }
+//                    // Маппим DTO в Entity для сохранения в БД
+//                    val entities = serverSessions.map { dtoToEntity(it) }
+//
+//                    // Сохраняем в Room (это триггернет collect выше и обновит UI свежими данными)
+//                    inventoryRepository.cacheSessions(entities)
+//
+//                } catch (e: Exception) {
+//                    Log.e(TAG, "Ошибка обновления сессий из сети", e)
+//                    // Если ошибка сети, мы остаемся на данных из Room, которые уже показали
+//                }
+//            } else {
+//                Log.d(TAG, "Нет сети, используем только локальный кэш")
+//            }
+//        }
+//    }
+
+    fun loadInventorizationSessionsFromCacheAndNetwork() {
+        viewModelScope.launch {
+            // 1. Мгновенно показываем то, что есть в Room (для скорости UI)
+            launch {
+                inventoryRepository.getLocalSessionsFlow().collect { localSessions ->
+                    if (localSessions.isNotEmpty()) {
+                        val dtos = localSessions.sortedByDescending { it.sessionId }.map { entityToDto(it) }
+                        _inventorizationSessions.value = dtos
+                        // Обновляем UI состояние только если оно еще не загружено или изменилось количество
+                        if (_inventorizationUiState.value !is InventorizationUiState.SessionsLoaded ||
+                            (_inventorizationUiState.value as? InventorizationUiState.SessionsLoaded)?.sessions?.size != dtos.size) {
+                            _inventorizationUiState.value = InventorizationUiState.SessionsLoaded(dtos)
+                        }
+                    }
+                }
+            }
+
+            // 2. Если есть сеть — делаем ПОЛНУЮ синхронизацию
+            if (networkMonitor.isCurrentlyConnected()) {
+                try {
+                    // Запрашиваем ВСЕ сессии сразу (page_size = 0 или большое число)
+                    val response = assetApiService.getInventorizationSessions(
+                        token = "Bearer ${getToken()}",
+                        page = 1,
+                        pageSize = 0 // <-- Ключевой момент: просим всё сразу
+                    )
+
+                    val serverSessions = response.items
+
+                    // Маппим в Entity
+                    val entities = serverSessions.map { dtoToEntity(it) }
+
+                    // ВАЖНО: Полностью заменяем данные в Room.
+                    // Room сам удалит те, которых нет в новом списке (если использовать insert with REPLACE и правильную логику),
+                    // но лучше явно очистить таблицу перед вставкой нового полного списка, если ID могут меняться.
+                    // В данном случае, так как мы используем sessionId как PrimaryKey, insertSessions(onConflict=REPLACE) обновит существующие и добавит новые.
+                    // Но чтобы удалить старые, нам нужно либо чистить таблицу, либо доверять тому, что сервер прислал полный список.
+
+                    // Для надежности очистим таблицу сессий перед полной синхронизацией:
+                    inventoryRepository.clearAndCacheSessions(entities)
+
+                    Log.d(TAG, "Full sync of sessions completed. Count: ${entities.size}")
+
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error during full session sync", e)
+                }
+            }
+        }
+    }
+
+    private fun dtoToEntity(dto: InventorizationSessionDto): InventorySessionEntity {
+        return InventorySessionEntity(
+            sessionId = dto.sessionId.toString(),
+            name = dto.assetTypeDisplayName ?: "Сессия #${dto.sessionId}",
+            status = dto.status,
+            lastSyncedAt = System.currentTimeMillis(),
+
+            // Сериализуем списки
+            departmentsJson = gson.toJson(dto.departments),
+            materialClassesJson = gson.toJson(dto.materialClasses),
+            assetTypesJson = gson.toJson(dto.assetTypes),
+
+            // Сохраняем остальные поля
+            assetTypeId = dto.assetTypeId,
+            createdAt = dto.createdAt,
+            startDate = dto.startDate,
+            endDate = dto.endDate,
+            createdBy = dto.createdBy,
+            createdByFullName = dto.createdByFullName,
+            closedBy = dto.closedBy,
+            closedByFullName = dto.closedByFullName,
+            subjectToInventory = dto.subjectToInventory
+        )
+    }
+
+    private fun entityToDto(entity: InventorySessionEntity): InventorizationSessionDto {
+        // Создаем TypeToken для корректной десериализации списков
+        val deptType = object : TypeToken<List<DepartmentItemDto>>() {}.type
+        val matType = object : TypeToken<List<MaterialClassItemDto>>() {}.type
+        val assetType = object : TypeToken<List<AssetTypeItemDto>>() {}.type
+
+        // Безопасная десериализация с проверкой на пустую строку или null
+        val departments: List<DepartmentItemDto> = try {
+            if (entity.departmentsJson.isNotEmpty() && entity.departmentsJson != "null") {
+                gson.fromJson(entity.departmentsJson, deptType) ?: emptyList()
+            } else {
+                emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+        val materialClasses: List<MaterialClassItemDto> = try {
+            if (entity.materialClassesJson.isNotEmpty() && entity.materialClassesJson != "null") {
+                gson.fromJson(entity.materialClassesJson, matType) ?: emptyList()
+            } else {
+                emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+        val assetTypes: List<AssetTypeItemDto> = try {
+            if (entity.assetTypesJson.isNotEmpty() && entity.assetTypesJson != "null") {
+                gson.fromJson(entity.assetTypesJson, assetType) ?: emptyList()
+            } else {
+                emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+        return InventorizationSessionDto(
+            sessionId = entity.sessionId.toInt(),
+            status = entity.status,
+            statusRu = if (entity.status == "completed") "Завершена" else "В работе",
+            assetTypeDisplayName = entity.name,
+
+            // Восстанавливаем списки
+            departments = departments,
+            materialClasses = materialClasses,
+            assetTypes = assetTypes,
+
+            // Восстанавливаем ID и даты
+            assetTypeId = entity.assetTypeId,
+            createdAt = entity.createdAt,
+            startDate = entity.startDate,
+            endDate = entity.endDate,
+
+            // Восстанавливаем информацию о создателе/закрывшем
+            createdBy = entity.createdBy,
+            createdByFullName = entity.createdByFullName,
+            closedBy = entity.closedBy,
+            closedByFullName = entity.closedByFullName,
+            subjectToInventory = entity.subjectToInventory,
+
+            // Заполняем производные поля (счетчики и display-строки)
+            departmentsCount = departments.size,
+            materialClassesCount = materialClasses.size,
+            assetTypesCount = assetTypes.size,
+
+            // Формируем display-строки для UI
+            departmentDisplay = departments.joinToString(", ") { it.display ?: it.code },
+            materialClassDisplay = materialClasses.joinToString(", ") { it.display ?: it.name ?: it.code },
+            assetTypeDisplay = assetTypes.joinToString(", ") { it.display ?: it.name ?: it.code },
+
+            // Остальные legacy-поля оставляем null, так как мы используем новые списки
+            departmentCodes = null,
+            departmentName = null,
+            departmentShortname = null,
+            materialClassName = null,
+            materialClassCode = null,
+            assetTypeName = null,
+            assetTypeEnName = null
+        )
     }
 
     fun checkInventorizationItem(
@@ -1181,6 +1522,10 @@ class AssetViewModel @Inject constructor(
                 onSuccess()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ConnectException) {
+                val msg = "Нет подключения к сети!"
+                Log.e(TAG, "completeInventorizationSession: $msg", e)
+                onError(msg)
             } catch (e: Exception) {
                 val msg = getErrorMessage(e) ?: "Ошибка завершения сессии"
                 Log.e(TAG, "completeInventorizationSession: $msg", e)
@@ -1188,8 +1533,6 @@ class AssetViewModel @Inject constructor(
             }
         }
     }
-
-
 
 
     // ================== Оффлайн режим инвентаризации ==================
@@ -1200,57 +1543,38 @@ class AssetViewModel @Inject constructor(
     fun initializeSession(sessionId: String, token: String) {
         viewModelScope.launch {
             try {
-                // 1. Проверяем, есть ли уже активы в Room
-                val existingAssets = inventoryRepository.getAssetsBySessionFlow(sessionId).first()
-                if (existingAssets.isNotEmpty()) {
-                    Log.d(TAG, "initializeSession: активы уже в Room (${existingAssets.size}), пропускаем загрузку")
+                // 1. Проверяем, есть ли уже активы в Room. Если есть и их много — можно показать сразу.
+                // Но для гарантии актуальности лучше всегда делать запрос к сети, если она есть.
+
+                if (!networkMonitor.isCurrentlyConnected()) {
+                    // Оффлайн режим: просто наблюдаем за тем, что есть в БД
                     observeSessionAssets(sessionId)
                     return@launch
                 }
 
-                // 2. Загружаем постранично
-                var page = 1
-                val pageSize = 100
-                var hasNext = true
+                // 2. Онлайн режим: ПОЛНАЯ загрузка всех элементов сессии
+                Log.d(TAG, "Starting full sync for session $sessionId")
 
-                while (hasNext) {
-                    val response = assetApiService.getInventorizationSessionItems(
-                        token = "Bearer $token",
-                        sessionId = sessionId.toInt(),
-                        page = page,
-                        pageSize = pageSize
-                    )
+                // Запрашиваем ВСЕ элементы (pageSize = 0)
+                val response = assetApiService.getInventorizationSessionItems(
+                    token = "Bearer $token",
+                    sessionId = sessionId.toInt(),
+                    page = 1,
+                    pageSize = 0 // <-- Получаем всё сразу
+                )
 
-                    // 3. Маппим DTO → Entity
-                    val localAssets = response.items.map { item ->
-                        AssetEntity(
-                            id = item.inventorizationId.toString(),  // ← ключ = inventorizationId
-                            sessionId = sessionId,
-                            inventorizationId = item.inventorizationId,  // ← ID с сервера
-                            assetId = item.assetId,
-                            materialId = item.materialId,
-                            serialNumber = item.serialNumber,
-                            inventoryId = item.inventoryId,
-                            name = item.assetName,
-                            expectedQty = item.quantity ?: 1,
-                            isChecked = item.isChecked,
-                            localScannedQty = item.quantityFact ?: 0,
-                            note = item.note
-                        )
-                    }
+                // 3. Очищаем старые данные этой сессии в Room и вставляем новые
+                inventoryRepository.clearAndCacheAssetsForSession(sessionId, response.items)
 
-                    // 4. Сохраняем в Room
-                    inventoryRepository.cacheAssetsForSession(localAssets)
-
-                    hasNext = response.hasNext
-                    page++
-                }
-
-                // 5. Подписываемся на обновления
+                // 4. Подписываемся на обновления
                 observeSessionAssets(sessionId)
+
+                Log.d(TAG, "Full sync of session items completed. Count: ${response.items.size}")
 
             } catch (e: Exception) {
                 Log.e(TAG, "Ошибка инициализации сессии", e)
+                // Если ошибка сети, пробуем загрузить из кэша
+                observeSessionAssets(sessionId)
             }
         }
     }
@@ -1321,9 +1645,9 @@ class AssetViewModel @Inject constructor(
     /**
      * Ручной запуск синхронизации (или вызов из WorkManager).
      */
-    fun syncWithServer(token: String) {
+    fun syncWithServer() {
         viewModelScope.launch {
-            inventoryRepository.syncPendingActions(token)
+            inventoryRepository.syncPendingActions(getToken())
         }
     }
 
@@ -1380,7 +1704,8 @@ class AssetViewModel @Inject constructor(
             quantity = entity.expectedQty,
             quantityFact = if (entity.isChecked) entity.localScannedQty else null,
             checkedByFullName = null,
-            note = entity.note
+            note = entity.note,
+            hasPendingSync = entity.hasPendingSync
         )
     }
     // ================== Оффлайн режим инвентаризации ==================
@@ -1897,6 +2222,10 @@ class AssetViewModel @Inject constructor(
                 Log.d(TAG, "loadAssetClasses: загружено ${classes.size} классов")
             } catch (e: CancellationException) {
                 throw e   // отмена — не ошибка, пробрасываем
+            } catch (e: ConnectException) {
+                val msg = "Нет подключения к сети!"
+                Log.e(TAG, "loadAssetClasses: $msg", e)
+                _assetClassesUiState.value = AssetClassesUiState.Error(msg)
             } catch (e: Exception) {
                 val msg = getErrorMessage(e) ?: "Ошибка загрузки классов активов"
                 Log.e(TAG, "loadAssetClasses: $msg", e)

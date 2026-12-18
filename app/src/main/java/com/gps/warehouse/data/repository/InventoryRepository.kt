@@ -8,6 +8,7 @@ import com.gps.warehouse.data.local.assets_inventorization.entity.AssetEntity
 import com.gps.warehouse.data.local.assets_inventorization.entity.InventorySessionEntity
 import com.gps.warehouse.data.local.assets_inventorization.entity.ScanActionEntity
 import com.gps.warehouse.data.remote.AssetApiService
+import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
 import com.gps.warehouse.utils.NetworkMonitor
 import com.gps.warehouse.utils.getCurrentEmployeeId
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,25 @@ class InventoryRepository @Inject constructor(
 
     fun getSessionsFlow(): Flow<List<InventorySessionEntity>> {
         return sessionDao.getAllSessionsFlow()
+    }
+
+    // --- Работа с Сессиями (Кэш) ---
+    suspend fun cacheSessions(sessions: List<InventorySessionEntity>) {
+        withContext(Dispatchers.IO) {
+            if (sessions.isNotEmpty()) {
+                sessionDao.insertSessions(sessions) // Нужно добавить insertSessions в DAO
+            }
+        }
+    }
+
+    fun getLocalSessionsFlow(): Flow<List<InventorySessionEntity>> {
+        return sessionDao.getAllSessionsFlow()
+    }
+
+    suspend fun updateLocalSessionStatus(sessionId: String, status: String) {
+        withContext(Dispatchers.IO) {
+            sessionDao.updateSessionStatus(sessionId, status, System.currentTimeMillis())
+        }
     }
 
     // Работа с Активами (Кэш)
@@ -93,11 +113,12 @@ class InventoryRepository @Inject constructor(
         sessionId: String,
         assetId: String,
         materialId: String?,
-        quantityFact: Int  // ← абсолютное значение
+        quantityFact: Int  // абсолютное значение
     ) {
         withContext(Dispatchers.IO) {
-            // Перезаписываем (а не инкрементируем)
-            assetDao.updateLocalQty(assetId, sessionId, quantityFact)
+            // Перезаписываем
+//            assetDao.updateLocalQty(assetId, sessionId, quantityFact)
+            assetDao.updateLocalQtyAndSetPending(assetId, sessionId, quantityFact)
 
             // Создаём запись в очереди
             val action = ScanActionEntity(
@@ -166,13 +187,18 @@ class InventoryRepository @Inject constructor(
                 }
                 response.alreadySynced.forEach { clientActionId ->
                     scanActionDao.markAsSynced(clientActionId)
+                    // Сбрасываем флаг отображения синхронизации актива
+                    val syncedAssetIds = actions.map { it.assetId }.toSet()
+                    if (syncedAssetIds.isNotEmpty()) {
+                        assetDao.clearPendingSyncFlags(syncedAssetIds.toList(), sessionId)
+                    }
                 }
                 response.failed.forEach { failed ->
                     scanActionDao.markAsFailed(failed.clientActionId, failed.reason)
                 }
 
                 // Обновляем hasPendingChanges у items (если все сканы для item — SYNCED)
-                // TODO: реализовать
+                scanActionDao.resetPendingSyncFlagsForSynced(sessionId)
             } catch (e: IOException) {
                 // Нет сети — оставляем PENDING, retry позже
                 Log.w("InventoryRepo", "syncPendingActions: нет сети", e)
@@ -180,6 +206,67 @@ class InventoryRepository @Inject constructor(
             } catch (e: Exception) {
                 Log.e("InventoryRepo", "syncPendingActions error", e)
                 actions.forEach { scanActionDao.markAsFailed(it.actionId, e.message ?: "Unknown error") }
+            }
+        }
+    }
+
+    /**
+     * Фильтрация всех активов в локальной БД (Room).
+     */
+    fun getAllAssetsForOfflineFiltering(sessionId: String): Flow<List<AssetEntity>> {
+        return assetDao.getAllAssetsBySessionFlow(sessionId)
+    }
+
+    /**
+     * Поиск сессии по коду актива в локальной БД (Room).
+     * Возвращает Entity сессии, если найдена.
+     */
+    suspend fun findSessionByAssetCodeLocally(code: String): InventorySessionEntity? {
+        return withContext(Dispatchers.IO) {
+            val sessionId = sessionDao.findSessionIdByAssetCode(code)
+            if (sessionId != null) {
+                sessionDao.getSessionById(sessionId)
+            } else {
+                null
+            }
+        }
+    }
+
+
+    suspend fun clearAndCacheSessions(sessions: List<InventorySessionEntity>) {
+        withContext(Dispatchers.IO) {
+            sessionDao.clearAllSessions()
+            if (sessions.isNotEmpty()) {
+                sessionDao.insertSessions(sessions)
+            }
+        }
+    }
+
+    suspend fun clearAndCacheAssetsForSession(sessionId: String, items: List<InventorizationItemDto>) {
+        withContext(Dispatchers.IO) {
+            // Сначала удаляем все активы этой сессии
+            assetDao.clearAssetsBySession(sessionId)
+
+            // Маппим и вставляем новые
+            val localAssets = items.map { item ->
+                AssetEntity(
+                    id = item.inventorizationId.toString(),
+                    sessionId = sessionId,
+                    inventorizationId = item.inventorizationId,
+                    assetId = item.assetId,
+                    materialId = item.materialId,
+                    serialNumber = item.serialNumber,
+                    inventoryId = item.inventoryId,
+                    name = item.assetName,
+                    expectedQty = item.quantity ?: 1,
+                    isChecked = item.isChecked,
+                    localScannedQty = item.quantityFact ?: 0,
+                    note = item.note,
+                    hasPendingSync = false // При полной синхронизации сбрасываем флаг
+                )
+            }
+            if (localAssets.isNotEmpty()) {
+                assetDao.insertAssets(localAssets)
             }
         }
     }
