@@ -59,4 +59,12 @@ interface ScanActionDao {
     )
 """)
     suspend fun resetPendingSyncFlagsForSynced(sessionId: String)
+
+    @Query("SELECT COUNT(*) FROM scan_actions WHERE sessionId = :sessionId AND syncStatus = 'PENDING'")
+    suspend fun getPendingCountBySession(sessionId: String): Int
+
+    @Query("SELECT sessionId, COUNT(*) as count FROM scan_actions WHERE syncStatus = 'PENDING' GROUP BY sessionId")
+    fun getPendingCountsBySessionFlow(): Flow<List<SessionPendingCount>>
+
+    data class SessionPendingCount(val sessionId: String, val count: Int)
 }

@@ -13,6 +13,7 @@ import com.gps.warehouse.utils.NetworkMonitor
 import com.gps.warehouse.utils.getCurrentEmployeeId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Instant
@@ -113,12 +114,13 @@ class InventoryRepository @Inject constructor(
         sessionId: String,
         assetId: String,
         materialId: String?,
-        quantityFact: Int  // абсолютное значение
+        quantityFact: Int,  // абсолютное значение
+        employeeName: String? = null
     ) {
         withContext(Dispatchers.IO) {
             // Перезаписываем
 //            assetDao.updateLocalQty(assetId, sessionId, quantityFact)
-            assetDao.updateLocalQtyAndSetPending(assetId, sessionId, quantityFact)
+            assetDao.updateLocalQtyAndSetPending(assetId, sessionId, quantityFact, employeeName)
 
             // Создаём запись в очереди
             val action = ScanActionEntity(
@@ -131,10 +133,6 @@ class InventoryRepository @Inject constructor(
             scanActionDao.addAction(action)
             Log.d(TAG, "processOfflineScan: Создаём запись в очереди: sessionId=$sessionId, assetId=$assetId materialId=$materialId, quantityFact=$quantityFact")
         }
-    }
-
-    fun getPendingActionsCountFlow(): Flow<Int> {
-        return scanActionDao.getPendingCountFlow()
     }
 
     // Синхронизация с Сервером
@@ -269,5 +267,34 @@ class InventoryRepository @Inject constructor(
                 assetDao.insertAssets(localAssets)
             }
         }
+    }
+
+    /**
+     * Возвращает Flow карты: SessionId -> Количество pending действий
+     */
+    fun getPendingCountsBySessionFlow(): Flow<Map<String, Int>> {
+        return scanActionDao.getPendingCountsBySessionFlow()
+            .map { list ->
+                // Преобразуем список объектов в удобную Map для UI
+                list.associate { it.sessionId to it.count }
+            }
+    }
+
+    /**
+     * Общее количество pending действий по всем сессиям (для глобального индикатора)
+     */
+    fun getPendingActionsCountFlow(): Flow<Int> {
+        return scanActionDao.getPendingCountFlow()
+    }
+
+    /**
+     * Количество pending действий для конкретной сессии
+     */
+    fun getPendingActionsCountBySessionFlow(sessionId: String): Flow<Int> {
+        return scanActionDao.getPendingCountBySessionFlow(sessionId)
+    }
+
+    fun getPendingAssetsForOfflineFiltering(sessionId: String): Flow<List<AssetEntity>> {
+        return assetDao.getPendingAssetsBySessionFlow(sessionId)
     }
 }

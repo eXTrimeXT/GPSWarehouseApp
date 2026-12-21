@@ -22,4 +22,5 @@ data class AssetEntity(
     val note: String? = null,               // Примечание
     val localUpdatedAt: Long = System.currentTimeMillis(),
     val hasPendingSync: Boolean = false,
+    val checkedByFullName: String? = null
 )

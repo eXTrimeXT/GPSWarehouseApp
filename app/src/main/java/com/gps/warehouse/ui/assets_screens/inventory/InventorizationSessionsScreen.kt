@@ -53,6 +53,7 @@ import com.gps.warehouse.utils.ScannerManager
 import com.gps.warehouse.utils.formatIsoToReadable
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gps.warehouse.data.remote.assets_dto.AssetTypeItemDto
 import com.gps.warehouse.data.remote.assets_dto.DepartmentItemDto
 import com.gps.warehouse.data.remote.assets_dto.MaterialClassItemDto
@@ -71,6 +72,10 @@ fun InventorizationSessionsScreen(
     val scope = rememberCoroutineScope()
 
     val inventorizationSessions by assetViewModel.inventorizationSessions.collectAsState()
+    val sessionPendingCounts by assetViewModel.sessionPendingCounts.collectAsState()
+    // Получаем ОБЩЕЕ количество
+    val totalPendingActionsCount by assetViewModel.totalPendingActionsCount.collectAsStateWithLifecycle()
+
     val assetTypes by assetViewModel.assetTypes.collectAsState()
     val assetClasses by assetViewModel.assetClasses.collectAsState()
     val assetClassesUiState by assetViewModel.assetClassesUiState.collectAsState()
@@ -138,71 +143,6 @@ fun InventorizationSessionsScreen(
         if (parsedValue.isBlank()) return
 
         Log.d(TAG, "processScannedData (Sessions): raw=$scannedData, parsed=$parsedValue")
-
-//        scope.launch {
-//            isSearching = true
-//            try {
-//                // 1. Используем проверенную логику поиска, чтобы определить тип и получить отформатированное значение
-//                val (foundAsset, usedValue, matchType) = assetViewModel.findAssetByScanValue(parsedValue)
-//
-//                if (foundAsset == null) {
-//                    Toast.makeText(context, "Актив '$parsedValue' не найден в системе", Toast.LENGTH_LONG).show()
-//                    isSearching = false
-//                    return@launch
-//                }
-//
-//                Log.d(TAG, "processScannedData: найдено совпадение. Тип: $matchType, Значение: $usedValue")
-//
-//                // 2. Сбрасываем ВСЕ фильтры перед новым поиском, чтобы избежать конфликтов
-//                searchQuery = ""
-//                serialNumber = ""
-//                inventoryId = ""
-//                materialId = ""
-//
-//                // 3. Заполняем ТОЛЬКО тот фильтр, который соответствует найденному типу актива
-//                when (matchType) {
-//                    ScanMatchType.SERIAL_NUMBER -> {
-//                        serialNumber = usedValue
-//                        Toast.makeText(context, "Поиск сессий по серийному номеру", Toast.LENGTH_SHORT).show()
-//                    }
-//                    ScanMatchType.INVENTORY_ID -> {
-//                        inventoryId = usedValue
-//                        Toast.makeText(context, "Поиск сессий по инв. номеру", Toast.LENGTH_SHORT).show()
-//                    }
-//                    ScanMatchType.MATERIAL_ID -> {
-//                        materialId = usedValue
-//                        Toast.makeText(context, "Поиск сессий по SAP-номеру", Toast.LENGTH_SHORT).show()
-//                    }
-//                    null -> {
-//                        // Fallback на случай непредвиденной ситуации
-//                        serialNumber = parsedValue
-//                    }
-//                }
-//
-//                // По возможности можно раскрыть панель фильтров
-//                isFiltersExpanded = false
-//
-//                // 4. Устанавливаем флаг для логики автоперехода (если найдётся ровно 1 сессия)
-//                pendingAutoNavigation = true
-//                lastScannedValue = usedValue
-//
-//                // 5. Явно вызываем загрузку сессий с применённым фильтром.
-//                // (LaunchedEffect также подхватит изменение переменных, но явный вызов здесь гарантирует немедленную реакцию)
-//                assetViewModel.loadInventorizationSessions(
-//                    page = 1,
-//                    append = false,
-//                    serialNumber = serialNumber.takeIf { it.isNotBlank() },
-//                    inventoryId = inventoryId.takeIf { it.isNotBlank() },
-//                    materialId = materialId.takeIf { it.isNotBlank() }
-//                )
-//
-//            } catch (e: Exception) {
-//                Log.e(TAG, "processScannedData: ошибка поиска сессий", e)
-//                Toast.makeText(context, "Ошибка поиска: ${e.message}", Toast.LENGTH_SHORT).show()
-//            } finally {
-//                isSearching = false
-//            }
-//        }
 
         scope.launch {
             isSearching = true
@@ -344,6 +284,15 @@ fun InventorizationSessionsScreen(
         )
     }
 
+    // Проверяем состояние сети и выполняем фоновую синхронизацию
+    LaunchedEffect(isOnline) {
+        if (isOnline) {
+            assetViewModel.syncWithServer()
+            Log.d(TAG, "LaunchedEffect isOnline=$isOnline RUN syncWithServer()")
+        }
+        else Log.d(TAG, "LaunchedEffect isOnline=$isOnline NO RUN syncWithServer()")
+    }
+
     fun resetAllFilters() {
         searchQuery = ""
         inventoryId = ""
@@ -450,6 +399,15 @@ fun InventorizationSessionsScreen(
         isFiltersExpanded = isFiltersExpanded,
         onToggleFilters = { isFiltersExpanded = !isFiltersExpanded },
         onResetFilters = { resetAllFilters() },
+        // Статус синхронизации
+        pendingActionsCount = totalPendingActionsCount,
+        isOnline = isOnline,
+        onSyncClick = {
+            if (isOnline) {
+                assetViewModel.syncWithServer()
+            }
+        },
+        pendingCount = sessionPendingCounts,
         // Сканер
         onCameraScanClick = { showCameraDialog = true },
         cameraScanEnabled = cameraScanEnabled
@@ -478,12 +436,12 @@ fun InventorizationSessionsContent(
     onRefreshCheckLastStatus: () -> Unit,
     onShowProgressDialog: () -> Unit,
     onHideProgressDialog: () -> Unit,
-    onSessionClick: (sessionId: Int, isCompleted: Boolean) -> Unit,
+    onSessionClick: (Int, Boolean) -> Unit,
     onShowCreateDialogChange: (Boolean) -> Unit,
     onSelectedAssetTypeIdsChange: (Set<Int>) -> Unit,
     onSelectedDepartmentCodesChange: (Set<String>) -> Unit,
     onSelectedMaterialClassesChange: (Set<String>) -> Unit,
-    onCreateSession: (assetTypeIds: List<Int>?, departmentCodes: List<String>?, materialClasses: List<String>?, startDate: String?, endDate: String?, subjectToInventory: Boolean) -> Unit,
+    onCreateSession: (List<Int>?, List<String>?, List<String>?, String?, String?, Boolean) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onBackClick: () -> Unit,
@@ -499,6 +457,11 @@ fun InventorizationSessionsContent(
     isFiltersExpanded: Boolean,
     onToggleFilters: () -> Unit,
     onResetFilters: () -> Unit,
+    // Статус синхронизации
+    pendingActionsCount: Int,
+    isOnline: Boolean,
+    onSyncClick: () -> Unit,
+    pendingCount: Map<String, Int>,
     // Сканер
     onCameraScanClick: () -> Unit,
     cameraScanEnabled: Boolean,
@@ -580,6 +543,14 @@ fun InventorizationSessionsContent(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
+                SyncStatusBar(
+                    pendingCount = pendingActionsCount,
+                    isOnline = isOnline,
+                    isSessionCompleted = false,
+                    modifier = Modifier.clickable { onSyncClick() },
+                    onSyncClick = onSyncClick
+                )
+
                 // === Поле поиска + иконка фильтров ===
                 OutlinedTextField(
                     value = searchQuery,
@@ -661,8 +632,7 @@ fun InventorizationSessionsContent(
                 }
 
                 // === Кнопка "Сбросить" ===
-                val hasActiveFilters =
-                    inventoryId.isNotBlank() || serialNumber.isNotBlank() || materialId.isNotBlank()
+                val hasActiveFilters = inventoryId.isNotBlank() || serialNumber.isNotBlank() || materialId.isNotBlank()
                 AnimatedVisibility(
                     visible = hasActiveFilters,
                     enter = fadeIn() + expandVertically(),
@@ -726,28 +696,30 @@ fun InventorizationSessionsContent(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(items, key = { it.sessionId }) { session ->
-                                    SessionCard(
-                                        session = session,
-                                        onClick = {
-                                            onSessionClick(session.sessionId, session.status == "completed")
+                                    // Безопасно получаем количество pending действий
+                                    val countForSession = pendingCount[session.sessionId.toString()] ?: 0
+
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        SessionCard(
+                                            session = session,
+                                            onClick = {
+                                                onSessionClick(session.sessionId, session.status == "completed")
+                                            }
+                                        )
+
+                                        // Показываем статус-бар только если есть несохраненные действия
+                                        if (countForSession > 0) {
+                                            SyncStatusBar(
+                                                pendingCount = countForSession,
+                                                isOnline = isOnline,
+                                                isSessionCompleted = session.status == "completed",
+                                                context = SessionSyncContext.SESSION_LIST_ITEM,
+                                                onSyncClick = onSyncClick,
+                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                                            )
                                         }
-                                    )
+                                    }
                                 }
-//                                if (isAppending) {
-//                                    item {
-//                                        Box(
-//                                            modifier = Modifier
-//                                                .fillMaxWidth()
-//                                                .padding(vertical = 16.dp),
-//                                            contentAlignment = Alignment.Center
-//                                        ) {
-//                                            CircularProgressIndicator(
-//                                                modifier = Modifier.size(24.dp),
-//                                                strokeWidth = 2.dp
-//                                            )
-//                                        }
-//                                    }
-//                                }
                             }
                         }
                     }
@@ -1144,6 +1116,32 @@ fun SessionCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun SessionCardWithSyncStatus(
+    session: InventorizationSessionDto,
+    pendingCount: Int,
+    isOnline: Boolean,
+    onClick: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // Оригинальная карточка сессии
+        SessionCard(
+            session = session,
+            onClick = onClick
+        )
+
+        // Статус бар синхронизации, если есть несохраненные данные
+        if (pendingCount > 0) {
+            SyncStatusBar(
+                pendingCount = pendingCount,
+                isOnline = isOnline,
+                context = SessionSyncContext.SESSION_LIST_ITEM, // Используем наш новый контекст
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+            )
         }
     }
 }
@@ -1913,6 +1911,15 @@ private fun InventorizationSessionsContentPreview_Loaded() {
                 isFiltersExpanded = false,
                 onToggleFilters = {},
                 onResetFilters = {},
+                // Статус синхронизации
+                pendingActionsCount = 12,
+                isOnline = true,
+                onSyncClick = {},
+                pendingCount = mapOf(
+                    Pair("1046", 6),
+                    Pair("1045", 4),
+                    Pair("686", 2),
+                )
             )
         }
     }
@@ -1964,6 +1971,11 @@ private fun InventorizationSessionsContentPreview_Empty() {
                 isFiltersExpanded = true,
                 onToggleFilters = {},
                 onResetFilters = {},
+                // Статус синхронизации
+                pendingActionsCount = 12,
+                isOnline = true,
+                onSyncClick = {},
+                pendingCount = mapOf()
             )
         }
     }
@@ -2015,6 +2027,11 @@ private fun InventorizationSessionsContentPreview_Loading() {
                 isFiltersExpanded = true,
                 onToggleFilters = {},
                 onResetFilters = {},
+                // Статус синхронизации
+                pendingActionsCount = 12,
+                isOnline = true,
+                onSyncClick = {},
+                pendingCount = mapOf()
             )
         }
     }
@@ -2066,6 +2083,11 @@ private fun InventorizationSessionsContentPreview_Error() {
                 isFiltersExpanded = true,
                 onToggleFilters = {},
                 onResetFilters = {},
+                // Статус синхронизации
+                pendingActionsCount = 12,
+                isOnline = true,
+                onSyncClick = {},
+                pendingCount = mapOf()
             )
         }
     }
@@ -2218,6 +2240,11 @@ private fun InventorizationSessionsContentPreview_WithTaskStatus() {
                 isFiltersExpanded = true,
                 onToggleFilters = {},
                 onResetFilters = {},
+                // Статус синхронизации
+                pendingActionsCount = 12,
+                isOnline = true,
+                onSyncClick = {},
+                pendingCount = mapOf()
             )
         }
     }

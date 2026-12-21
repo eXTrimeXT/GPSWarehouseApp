@@ -42,7 +42,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import androidx.room.util.TableInfo
 import androidx.work.WorkManager
 import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
 import com.gps.warehouse.ui.AssetViewModel
@@ -75,8 +77,9 @@ fun InventorizationItemsScreen(
 ) {
     val uiState by assetViewModel.inventorizationItemsUiState.collectAsState()
 
-    val sessionAssets by assetViewModel.sessionAssets.collectAsState()
     val pendingActionsCount by assetViewModel.pendingActionsCount.collectAsState()
+    // Получаем количество только для ТЕКУЩЕЙ сессии
+    val currentSessionPendingCount by assetViewModel.currentSessionPendingCount.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val scannerManager = remember { ScannerManager(context) }
@@ -111,6 +114,7 @@ fun InventorizationItemsScreen(
     var materialId by remember { mutableStateOf("") }
     var isCheckedFilter by remember { mutableStateOf<String?>(null) }   // null | "checked" | "not_checked"
     var isFiltersExpanded by remember { mutableStateOf(false) }
+    var hasPendingSyncFilter by remember { mutableStateOf<Boolean?>(null) } // null | true
 
     // === ПАГИНАЦИЯ ===
     var currentPage by remember { mutableIntStateOf(1) }
@@ -130,6 +134,7 @@ fun InventorizationItemsScreen(
         materialId = ""
         isCheckedFilter = null
         currentPage = 1
+        hasPendingSyncFilter = null
     }
 
     // === Выделение / снятие выделения элемента ===
@@ -327,6 +332,8 @@ fun InventorizationItemsScreen(
         val token = assetViewModel.getToken()
         if (token.isNotEmpty()) {
             assetViewModel.initializeSession(sessionId.toString(), token)
+            // Подписываемся на обновления счетчика именно этой сессии
+            assetViewModel.observeCurrentSessionPendingCount(sessionId.toString())
         }
     }
 
@@ -346,7 +353,14 @@ fun InventorizationItemsScreen(
     }
 
     // Сбрасываем отложенное выделение при ручном изменении фильтров
-    LaunchedEffect(searchQuery, inventoryId, serialNumber, materialId, isCheckedFilter) {
+    LaunchedEffect(
+        searchQuery,
+        inventoryId,
+        serialNumber,
+        materialId,
+        isCheckedFilter,
+        hasPendingSyncFilter
+    ) {
         if (pendingSelectAssetId != null) {
             Log.d(TAG, "Manual filter change -> drop pendingSelectAssetId")
             pendingSelectAssetId = null
@@ -366,26 +380,46 @@ fun InventorizationItemsScreen(
         serialNumber,
         materialId,
         isCheckedFilter,
-        isOnline
+        isOnline,
+        hasPendingSyncFilter
     ) {
-        val hasFilters = !searchQuery.isBlank() ||
+//        val hasFilters = !searchQuery.isBlank() ||
+//                !inventoryId.isBlank() ||
+//                !serialNumber.isBlank() ||
+//                !materialId.isBlank() ||
+//                isCheckedFilter != null
+//
+//        // ЛОГИКА ВЫБОРА РЕЖИМА:
+//        // 1. Если есть фильтры ИЛИ нет сети -> Используем мощный оффлайн-поиск по Room
+//        // 2. Если нет фильтров И есть сеть -> Можно использовать старую пагинацию (опционально)
+//
+//        if (hasFilters || !isOnline) {
+//            assetViewModel.loadInventorizationItemsWithOfflineSupport(
+//                sessionId = sessionId.toString(),
+//                name = searchQuery.takeIf { it.isNotBlank() },
+//                inventoryId = inventoryId.takeIf { it.isNotBlank() },
+//                serialNumber = serialNumber.takeIf { it.isNotBlank() },
+//                materialId = materialId.takeIf { it.isNotBlank() },
+//                isChecked = isCheckedFilter,
+//                hasPendingSyncFilter = hasPendingSyncFilter
+//            )
+//        } else {
+//        ) {
+        val hasTextFilters = !searchQuery.isBlank() ||
                 !inventoryId.isBlank() ||
                 !serialNumber.isBlank() ||
-                !materialId.isBlank() ||
-                isCheckedFilter != null
+                !materialId.isBlank()
 
-        // ЛОГИКА ВЫБОРА РЕЖИМА:
-        // 1. Если есть фильтры ИЛИ нет сети -> Используем мощный оффлайн-поиск по Room
-        // 2. Если нет фильтров И есть сеть -> Можно использовать старую пагинацию (опционально)
-
-        if (hasFilters || !isOnline) {
+        // Если включен фильтр pending или нет сети/есть текстовые фильтры -> используем Room
+        if (hasPendingSyncFilter == true || hasTextFilters || !isOnline) {
             assetViewModel.loadInventorizationItemsWithOfflineSupport(
                 sessionId = sessionId.toString(),
                 name = searchQuery.takeIf { it.isNotBlank() },
                 inventoryId = inventoryId.takeIf { it.isNotBlank() },
                 serialNumber = serialNumber.takeIf { it.isNotBlank() },
                 materialId = materialId.takeIf { it.isNotBlank() },
-                isChecked = isCheckedFilter
+                isChecked = isCheckedFilter,
+                hasPendingSync = hasPendingSyncFilter // <-- Передаем флаг
             )
         } else {
             // Старая логика пагинации для чистого списка онлайн
@@ -416,6 +450,11 @@ fun InventorizationItemsScreen(
             Log.d(TAG, "Network restored or pending actions detected. Starting auto-sync.")
             assetViewModel.syncWithServer()
         }
+    }
+
+    // Проверка изменения состояния сети (только для разработки)
+    LaunchedEffect(isOnline) {
+        Log.w(TAG, "CHECK IS ONLINE = $isOnline")
     }
 
     // ==================== ОТЛОЖЕННОЕ ВЫДЕЛЕНИЕ после перезагрузки списка ====================
@@ -523,12 +562,14 @@ fun InventorizationItemsScreen(
         isFiltersExpanded = isFiltersExpanded,
         onToggleFilters = { isFiltersExpanded = !isFiltersExpanded },
         onResetFilters = { resetAllFilters() },
+        hasPendingSyncFilter = hasPendingSyncFilter,
+        onHasPendingSyncFilterChange = { newValue -> hasPendingSyncFilter = newValue },
 
         // Статус синхронизации
-        pendingActionsCount = pendingActionsCount,
+        pendingActionsCount = currentSessionPendingCount,
         isOnline = isOnline,
         onSyncClick = {
-            if (isOnline && !isCompleted && pendingActionsCount > 0) {
+            if (isOnline && !isCompleted && currentSessionPendingCount > 0) {
                 assetViewModel.syncWithServer()
             }
         },
@@ -553,41 +594,50 @@ fun InventorizationItemsScreen(
 
             isSavingFact = true
             // ВАЖНО: НЕ сбрасываем selectedAsset, НЕ очищаем фильтры
-            assetViewModel.checkInventorizationItem(
-                sessionId = sessionId,
-                assetId = asset.assetId,
-                materialId = asset.materialId,
-                quantityFact = qty,
-                onSuccess = {
-                    // Check прошёл. Теперь можно перезагрузить список С ТЕКУЩИМИ ФИЛЬТРАМИ
-                    // и заново выделить этот же элемент (чтобы обновилось isChecked / quantityFact)
-                    pendingSelectAssetId = asset.inventorizationId
-                    assetViewModel.loadInventorizationItems(
-                        sessionId = sessionId,
-                        page = 1,                       // после /check всегда тянем первую страницу
-                        pageSize = 100,
-                        name = searchQuery.takeIf { it.isNotBlank() },
-                        inventoryId = inventoryId.takeIf { it.isNotBlank() },
-                        serialNumber = serialNumber.takeIf { it.isNotBlank() },
-                        materialId = materialId.takeIf { it.isNotBlank() },
-                        isChecked = isCheckedFilter,
-                        append = false,
-                        showCacheOnStart = false,
-                    )
-                    isSavingFact = false
-                },
-                onError = { msg ->
-                    isSavingFact = false
-                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                }
-            )
-            scope.launch {
-                assetViewModel.scanItem(
-                    sessionId = sessionId.toString(),
-                    assetId = asset.inventorizationId.toString(),
+            if (isOnline) {
+                Log.d(TAG, "isOnline = $isOnline")
+                assetViewModel.checkInventorizationItem(
+                    sessionId = sessionId,
+                    assetId = asset.assetId,
                     materialId = asset.materialId,
-                    quantityFact = qty  // передаём введённое количество
+                    quantityFact = qty,
+                    onSuccess = {
+                        // Check прошёл. Теперь можно перезагрузить список С ТЕКУЩИМИ ФИЛЬТРАМИ
+                        // и заново выделить этот же элемент (чтобы обновилось isChecked / quantityFact)
+                        pendingSelectAssetId = asset.inventorizationId
+                        assetViewModel.loadInventorizationItems(
+                            sessionId = sessionId,
+                            page = 1,   // после /check всегда тянем первую страницу
+                            pageSize = 100,
+                            name = searchQuery.takeIf { it.isNotBlank() },
+                            inventoryId = inventoryId.takeIf { it.isNotBlank() },
+                            serialNumber = serialNumber.takeIf { it.isNotBlank() },
+                            materialId = materialId.takeIf { it.isNotBlank() },
+                            isChecked = isCheckedFilter,
+                            append = false,
+                            showCacheOnStart = false,
+                        )
+                        isSavingFact = false
+                    },
+                    onError = { msg ->
+                        isSavingFact = false
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }
                 )
+            } else {
+                Log.d(TAG, "not isOnline = $isOnline")
+                scope.launch {
+                    assetViewModel.scanItem(
+                        sessionId = sessionId.toString(),
+                        assetId = asset.inventorizationId.toString(),
+                        materialId = asset.materialId,
+                        quantityFact = qty  // передаём введённое количество
+                    )
+                    // Закрываем выделение карточки
+                    selectedAsset = null
+                    // Прекращение анимации загрузки
+                    isSavingFact = false
+                }
             }
         },
         onShowCompleteDialogChange = { showCompleteDialog = it },
@@ -666,6 +716,8 @@ fun InventorizationItemsContent(
     isFiltersExpanded: Boolean,
     onToggleFilters: () -> Unit,
     onResetFilters: () -> Unit,
+    hasPendingSyncFilter: Boolean?,
+    onHasPendingSyncFilterChange: (Boolean?) -> Unit,
 
     // Статус синхронизации
     pendingActionsCount: Int,
@@ -769,7 +821,8 @@ fun InventorizationItemsContent(
                                     inventoryId.isNotBlank() ||
                                     serialNumber.isNotBlank() ||
                                     materialId.isNotBlank() ||
-                                    isCheckedFilter != null
+                                    isCheckedFilter != null ||
+                                    hasPendingSyncFilter != null
                                 ) {
                                     Badge(modifier = Modifier.size(8.dp))
                                 }
@@ -832,21 +885,43 @@ fun InventorizationItemsContent(
                         )
 
                         Text("Статус сверки", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            maxItemsInEachRow = 4 // или не указывать
+                        ) {
                             FilterChip(
-                                selected = isCheckedFilter == null,
-                                onClick = { onIsCheckedFilterChange(null) },
+                                selected = isCheckedFilter == null && hasPendingSyncFilter == null,
+                                onClick = {
+                                    onIsCheckedFilterChange(null)
+                                    onHasPendingSyncFilterChange(null)
+                                },
                                 label = { Text("Все") }
                             )
                             FilterChip(
                                 selected = isCheckedFilter == "checked",
-                                onClick = { onIsCheckedFilterChange("checked") },
+                                onClick = {
+                                    onIsCheckedFilterChange("checked")
+                                    onHasPendingSyncFilterChange(null)
+                                },
                                 label = { Text("Сверено") }
                             )
                             FilterChip(
                                 selected = isCheckedFilter == "not_checked",
-                                onClick = { onIsCheckedFilterChange("not_checked") },
+                                onClick = {
+                                    onIsCheckedFilterChange("not_checked")
+                                    onHasPendingSyncFilterChange(null)
+                                },
                                 label = { Text("Не сверено") }
+                            )
+                            FilterChip(
+                                selected = hasPendingSyncFilter == true,
+                                onClick = {
+                                    onIsCheckedFilterChange(null)
+                                    onHasPendingSyncFilterChange(true)
+                                },
+                                label = { Text("Ожидают синхронизации") },
                             )
                         }
                     }
@@ -857,7 +932,8 @@ fun InventorizationItemsContent(
             val hasActiveFilters = inventoryId.isNotBlank() ||
                     serialNumber.isNotBlank() ||
                     materialId.isNotBlank() ||
-                    (isCheckedFilter != null)
+                    (isCheckedFilter != null) ||
+                    (hasPendingSyncFilter != null)
 
             AnimatedVisibility(
                 visible = hasActiveFilters,
@@ -973,23 +1049,6 @@ fun InventorizationItemsContent(
                                     hasPendingSync = item.hasPendingSync
                                 )
                             }
-
-                            // Индикатор подгрузки
-//                            if (items.size >= currentPage * 50) {
-//                                item {
-//                                    Box(
-//                                        modifier = Modifier
-//                                            .fillMaxWidth()
-//                                            .padding(vertical = 16.dp),
-//                                        contentAlignment = Alignment.Center
-//                                    ) {
-//                                        CircularProgressIndicator(
-//                                            modifier = Modifier.size(24.dp),
-//                                            strokeWidth = 2.dp
-//                                        )
-//                                    }
-//                                }
-//                            }
                         }
                     }
                 }
@@ -1314,38 +1373,6 @@ fun InventoryItemCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // === Шапка: название + статус + SAP + Индикатор синхронизации ===
-//            Row(verticalAlignment = Alignment.CenterVertically) {
-//                Text(
-//                    item.assetName,
-//                    modifier = Modifier.weight(1f),
-//                    style = MaterialTheme.typography.titleMedium,
-//                    fontWeight = FontWeight.Bold
-//                )
-//
-//                // Индикатор локальных изменений
-//                if (hasPendingSync) {
-//                    Icon(
-//                        imageVector = Icons.Default.CloudUpload,
-//                        contentDescription = "Ожидает синхронизации",
-//                        tint = MaterialTheme.colorScheme.primary,
-//                        modifier = Modifier.size(20.dp)
-//                    )
-//                    Spacer(Modifier.width(4.dp))
-//                }
-//
-//                Spacer(Modifier.width(8.dp))
-//
-//                Icon(
-//                    imageVector = if (item.isChecked) Icons.Default.CheckCircle else Icons.Default.Error,
-//                    contentDescription = if (item.isChecked) "Сверено" else "Не сверено",
-//                    tint = if (item.isChecked) Color(0, 150, 0, 255) else Color.Red,
-//                    modifier = Modifier.size(20.dp)
-//                )
-//
-//                if (item.materialId != null) SapBadge()
-//            }
-
-// В InventoryItemCard, в шапке
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.assetName,
@@ -1366,11 +1393,13 @@ fun InventoryItemCard(
                         Color(0xFFF57C00), // MaterialTheme.colorScheme.primary или Color(0xFFF57C00) — оранжевый
                         "Ожидает синхронизации"
                     )
+
                     item.isChecked -> Triple(
                         Icons.Default.CheckCircle,
                         Color(0, 150, 0, 255),
                         "Сверено"
                     )
+
                     else -> Triple(
                         Icons.Default.Error,
                         Color.Red,
@@ -1385,7 +1414,9 @@ fun InventoryItemCard(
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
-                if (item.materialId != null) SapBadge()
+                if (item.materialId != null) {
+                    SapBadge()
+                }
             }
 
             Text(
@@ -1580,7 +1611,7 @@ private fun InventorizationItemsContentPreview() {
                             isChecked = true,
                             quantity = 10,
                             quantityFact = 8,
-                            checkedByFullName = "ФИО",
+                            checkedByFullName = "Малышев Тимур Максимович",
                             note = null
                         ),
                         InventorizationItemDto(
@@ -1664,6 +1695,8 @@ private fun InventorizationItemsContentPreview() {
                 serialNumber = "",
                 onResetFilters = {},
                 searchQuery = "",
+                hasPendingSyncFilter = false,
+                onHasPendingSyncFilterChange = {},
                 // Статус синхронизации
                 pendingActionsCount = 12,
                 isOnline = true,
@@ -1710,6 +1743,8 @@ private fun InventorizationItemsContentPreviewLoading() {
                 onRetry = {},
                 onBackClick = {},
                 onIsCheckedFilterChange = {},
+                hasPendingSyncFilter = false,
+                onHasPendingSyncFilterChange = {},
                 // Статус синхронизации
                 pendingActionsCount = 12,
                 isOnline = true,

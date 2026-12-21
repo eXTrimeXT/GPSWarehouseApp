@@ -14,12 +14,9 @@ interface AssetDao {
     @Query("UPDATE assets SET localScannedQty = localScannedQty + :qty WHERE id = :assetId AND sessionId = :sessionId")
     suspend fun incrementLocalQty(assetId: String, sessionId: String, qty: Int)
 
-//    @Query("UPDATE assets SET localScannedQty = :qty, isChecked = 1, hasPendingChanges = 1 WHERE id = :assetId AND sessionId = :sessionId")
-//    suspend fun updateLocalQty(assetId: String, sessionId: String, qty: Int)
-
     // Новый метод DAO для атомарного обновления
-     @Query("UPDATE assets SET localScannedQty = :qty, isChecked = 1, hasPendingSync = 1 WHERE id = :assetId AND sessionId = :sessionId")
-     suspend fun updateLocalQtyAndSetPending(assetId: String, sessionId: String, qty: Int)
+    @Query("UPDATE assets SET localScannedQty = :qty, hasPendingSync = 1, checkedByFullName = :employeeName WHERE id = :assetId AND sessionId = :sessionId")
+    suspend fun updateLocalQtyAndSetPending(assetId: String, sessionId: String, qty: Int, employeeName: String?)
 
     // Получение активов конкретной сессии с сортировкой
     @Query("SELECT * FROM assets WHERE sessionId = :sessionId ORDER BY name ASC")
@@ -73,4 +70,10 @@ interface AssetDao {
 
     @Query("DELETE FROM assets WHERE sessionId = :sessionId")
     suspend fun clearAssetsBySession(sessionId: String)
+
+    /**
+     * Возвращает поток активов сессии, у которых есть локальные несохраненные изменения.
+     */
+    @Query("SELECT * FROM assets WHERE sessionId = :sessionId AND hasPendingSync = 1 ORDER BY inventorizationId ASC")
+    fun getPendingAssetsBySessionFlow(sessionId: String): Flow<List<AssetEntity>>
 }

@@ -63,6 +63,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -295,6 +296,9 @@ class AssetViewModel @Inject constructor(
     private val _inventorizationItemsUiState = MutableStateFlow<AssetUiState>(AssetUiState.Idle)
     val inventorizationItemsUiState = _inventorizationItemsUiState.asStateFlow()
 
+    private val _currentSessionPendingCount = MutableStateFlow(0)
+    val currentSessionPendingCount: StateFlow<Int> = _currentSessionPendingCount.asStateFlow()
+
     // StateFlow для хранения статуса текущей задачи создания
     private val _creationTaskStatus = MutableStateFlow<InventorizationTaskStatusDto?>(null)
     val creationTaskStatus = _creationTaskStatus.asStateFlow()
@@ -315,6 +319,29 @@ class AssetViewModel @Inject constructor(
     private val _pendingActionsCount = MutableStateFlow(0)
     val pendingActionsCount = _pendingActionsCount.asStateFlow()
 
+    // Состояние для ОБЩЕГО количества несохраненных действий (для экрана списка сессий)
+    private val _totalPendingActionsCount = MutableStateFlow(0)
+    val totalPendingActionsCount: StateFlow<Int> = _totalPendingActionsCount.asStateFlow()
+
+
+    private val _sessionPendingCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val sessionPendingCounts: StateFlow<Map<String, Int>> = _sessionPendingCounts.asStateFlow()
+
+    init {
+        // Подписка на ОБЩЕЕ количество действий при создании ViewModel
+        viewModelScope.launch {
+            inventoryRepository.getPendingActionsCountFlow().collect { count ->
+                _totalPendingActionsCount.value = count
+            }
+        }
+
+        // Подписываемся на изменения в базе данных при создании ViewModel
+        viewModelScope.launch {
+            inventoryRepository.getPendingCountsBySessionFlow().collect { countsMap ->
+                _sessionPendingCounts.value = countsMap
+            }
+        }
+    }
 
     // Вспомогательная функция парсинга ошибок
     private fun getErrorMessage(e: Exception): String? {
@@ -1073,48 +1100,111 @@ class AssetViewModel @Inject constructor(
      * Если сеть есть — можем использовать серверную пагинацию (опционально).
      * Если сети нет или включен режим "Локальный поиск" — фильтруем Room.
      */
+//    fun loadInventorizationItemsWithOfflineSupport(
+//        sessionId: String,
+//        name: String? = null,
+//        inventoryId: String? = null,
+//        serialNumber: String? = null,
+//        materialId: String? = null,
+//        isChecked: String? = null,
+//    ) {
+//        viewModelScope.launch {
+//            // Переключаем UI в состояние загрузки только если список пуст
+//            if (_inventorizationItemsUiState.value !is AssetUiState.InventorizationItemsLoaded) {
+//                _inventorizationItemsUiState.value = AssetUiState.Loading
+//            }
+//
+//            // Получаем поток ВСЕХ активов из Room
+//            inventoryRepository.getAllAssetsForOfflineFiltering(sessionId).collect { allAssets ->
+//
+//                // Применяем фильтры локально
+//                val filteredAssets = allAssets.filter { asset ->
+//                    var match = true
+//
+//                    // Фильтр по имени/поиску
+//                    if (!name.isNullOrBlank()) {
+//                        match = match && (asset.name?.contains(name, ignoreCase = true) == true)
+//                    }
+//
+//                    // Фильтр по инвентарному номеру
+//                    if (!inventoryId.isNullOrBlank()) {
+//                        match = match && (asset.inventoryId?.contains(inventoryId, ignoreCase = true) == true)
+//                    }
+//
+//                    // Фильтр по серийному номеру
+//                    if (!serialNumber.isNullOrBlank()) {
+//                        match = match && (asset.serialNumber?.contains(serialNumber, ignoreCase = true) == true)
+//                    }
+//
+//                    // Фильтр по Material ID
+//                    if (!materialId.isNullOrBlank()) {
+//                        match = match && (asset.materialId?.contains(materialId, ignoreCase = true) == true)
+//                    }
+//
+//                    // Фильтр по статусу проверки
+//                    if (isChecked != null) {
+//                        val isCheckRequired = isChecked == "checked"
+//                        match = match && (asset.isChecked == isCheckRequired)
+//                    }
+//
+//                    match
+//                }
+//
+//                // Маппим отфильтрованные Entity в DTO для UI
+//                val dtos = filteredAssets.map { assetEntityToDto(it) }
+//
+//                // Обновляем StateFlow
+//                _inventorizationItemsUiState.value = AssetUiState.InventorizationItemsLoaded(
+//                    items = dtos,
+//                    total = dtos.size,
+//                    hasNext = false, // В оффлайне пагинация не нужна, мы показали всё
+//                    sessionId = sessionId.toIntOrNull() ?: 0
+//                )
+//            }
+//        }
+//    }
+// В AssetViewModel.kt
+
     fun loadInventorizationItemsWithOfflineSupport(
         sessionId: String,
         name: String? = null,
         inventoryId: String? = null,
         serialNumber: String? = null,
         materialId: String? = null,
-        isChecked: String? = null
+        isChecked: String? = null,
+        hasPendingSync: Boolean? = null
     ) {
         viewModelScope.launch {
-            // Переключаем UI в состояние загрузки только если список пуст
             if (_inventorizationItemsUiState.value !is AssetUiState.InventorizationItemsLoaded) {
                 _inventorizationItemsUiState.value = AssetUiState.Loading
             }
 
-            // Получаем поток ВСЕХ активов из Room
-            inventoryRepository.getAllAssetsForOfflineFiltering(sessionId).collect { allAssets ->
+            // Выбираем источник данных в зависимости от фильтра
+            val assetsFlow = if (hasPendingSync == true) {
+                // Если включен фильтр "Требует синхронизации", берем только pending активы
+                inventoryRepository.getPendingAssetsForOfflineFiltering(sessionId)
+            } else {
+                // Иначе берем все активы сессии
+                inventoryRepository.getAllAssetsForOfflineFiltering(sessionId)
+            }
 
-                // Применяем фильтры локально
+            assetsFlow.collect { allAssets ->
+                // Применяем остальные фильтры локально
                 val filteredAssets = allAssets.filter { asset ->
                     var match = true
 
-                    // Фильтр по имени/поиску
                     if (!name.isNullOrBlank()) {
                         match = match && (asset.name?.contains(name, ignoreCase = true) == true)
                     }
-
-                    // Фильтр по инвентарному номеру
                     if (!inventoryId.isNullOrBlank()) {
                         match = match && (asset.inventoryId?.contains(inventoryId, ignoreCase = true) == true)
                     }
-
-                    // Фильтр по серийному номеру
                     if (!serialNumber.isNullOrBlank()) {
                         match = match && (asset.serialNumber?.contains(serialNumber, ignoreCase = true) == true)
                     }
-
-                    // Фильтр по Material ID
                     if (!materialId.isNullOrBlank()) {
                         match = match && (asset.materialId?.contains(materialId, ignoreCase = true) == true)
                     }
-
-                    // Фильтр по статусу проверки
                     if (isChecked != null) {
                         val isCheckRequired = isChecked == "checked"
                         match = match && (asset.isChecked == isCheckRequired)
@@ -1123,14 +1213,12 @@ class AssetViewModel @Inject constructor(
                     match
                 }
 
-                // Маппим отфильтрованные Entity в DTO для UI
                 val dtos = filteredAssets.map { assetEntityToDto(it) }
 
-                // Обновляем StateFlow
                 _inventorizationItemsUiState.value = AssetUiState.InventorizationItemsLoaded(
                     items = dtos,
                     total = dtos.size,
-                    hasNext = false, // В оффлайне пагинация не нужна, мы показали всё
+                    hasNext = false,
                     sessionId = sessionId.toIntOrNull() ?: 0
                 )
             }
@@ -1592,21 +1680,6 @@ class AssetViewModel @Inject constructor(
      * Подписка на изменения списка активов в Room.
      * UI будет обновляться автоматически при каждом сканировании.
      */
-//    private fun observeSessionAssets(sessionId: String) {
-//        viewModelScope.launch {
-//            inventoryRepository.getAssetsBySessionFlow(sessionId).collect { assets ->
-//                _sessionAssets.value = assets
-//            }
-//        }
-//
-//        // Также следим за очередью действий
-//        viewModelScope.launch {
-//            inventoryRepository.getPendingActionsCountFlow().collect { count ->
-//                _pendingActionsCount.value = count
-//            }
-//        }
-//    }
-
     private fun observeSessionAssets(sessionId: String) {
         viewModelScope.launch {
             inventoryRepository.getAssetsBySessionFlow(sessionId).collect { assets ->
@@ -1630,20 +1703,34 @@ class AssetViewModel @Inject constructor(
     }
 
     /**
+     * Подписка на количество pending действий для конкретной сессии.
+     * Вызывать при открытии сессии.
+     */
+    fun observeCurrentSessionPendingCount(sessionId: String) {
+        viewModelScope.launch {
+            inventoryRepository.getPendingActionsCountBySessionFlow(sessionId).collect { count ->
+                _currentSessionPendingCount.value = count
+            }
+        }
+    }
+
+    /**
      * Основная функция сканирования.
      * Работает мгновенно, даже без интернета.
      */
     fun scanItem(sessionId: String, assetId: String, materialId: String?, quantityFact: Int) {
         viewModelScope.launch {
+            val employeeName = _employeeMe.value?.fullNameRu
             inventoryRepository.processOfflineScan(
                 sessionId = sessionId,
                 assetId = assetId,
                 materialId = materialId,
-                quantityFact = quantityFact
+                quantityFact = quantityFact,
+                employeeName = employeeName
             )
             // Enqueue sync
             scheduleInventorySync(workManager)
-            Log.d(TAG, "scanItem: sessionId=$sessionId assetId=$assetId materialId=$materialId quantityFact=$quantityFact")
+            Log.d(TAG, "scanItem: sessionId=$sessionId assetId=$assetId materialId=$materialId quantityFact=$quantityFact employeeName=$employeeName")
         }
     }
 
@@ -1707,11 +1794,34 @@ class AssetViewModel @Inject constructor(
             assetName = entity.name ?: "",
             isChecked = entity.isChecked,
             quantity = entity.expectedQty,
-            quantityFact = if (entity.isChecked) entity.localScannedQty else null,
-            checkedByFullName = null,
+//            quantityFact = if (entity.isChecked) entity.localScannedQty else null,
+            quantityFact = if (entity.isChecked || entity.localScannedQty > 0) entity.localScannedQty else null,
+            checkedByFullName = entity.checkedByFullName,
             note = entity.note,
             hasPendingSync = entity.hasPendingSync
         )
+    }
+
+    // В AssetViewModel.kt
+
+    /**
+     * Загрузка только тех элементов, которые требуют синхронизации (локально изменены).
+     */
+    fun loadPendingInventorizationItems(sessionId: String) {
+        viewModelScope.launch {
+            _inventorizationItemsUiState.value = AssetUiState.Loading
+
+            inventoryRepository.getPendingAssetsForOfflineFiltering(sessionId).collect { pendingAssets ->
+                val dtos = pendingAssets.map { assetEntityToDto(it) }
+
+                _inventorizationItemsUiState.value = AssetUiState.InventorizationItemsLoaded(
+                    items = dtos,
+                    total = dtos.size,
+                    hasNext = false,
+                    sessionId = sessionId.toIntOrNull() ?: 0
+                )
+            }
+        }
     }
     // ================== Оффлайн режим инвентаризации ==================
 
