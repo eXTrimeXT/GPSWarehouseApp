@@ -275,13 +275,15 @@ fun InventorizationSessionsScreen(
 
     // === ЗАПРОС ПРИ ИЗМЕНЕНИИ ФИЛЬТРОВ или СЕТИ ===
     LaunchedEffect(searchQuery, inventoryId, serialNumber, materialId, isOnline) {
-        assetViewModel.loadInventorizationSessions(
-            page = 1,
-            append = false,
-            serialNumber = serialNumber.takeIf { it.isNotBlank() },
-            inventoryId = inventoryId.takeIf { it.isNotBlank() },
-            materialId = materialId.takeIf { it.isNotBlank() }
-        )
+        if (isOnline) {
+            assetViewModel.loadInventorizationSessions(
+                page = 1,
+                append = false,
+                serialNumber = serialNumber.takeIf { it.isNotBlank() },
+                inventoryId = inventoryId.takeIf { it.isNotBlank() },
+                materialId = materialId.takeIf { it.isNotBlank() }
+            )
+        }
     }
 
     // Проверяем состояние сети и выполняем фоновую синхронизацию
