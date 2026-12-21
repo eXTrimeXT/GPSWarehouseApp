@@ -335,6 +335,7 @@ class MainActivity : ComponentActivity() {
                                         ProfileScreen(
                                             navController = navController,
                                             viewModel = mainViewModel,
+                                            mainViewModel = mainViewModel,
                                             assetViewModel = assetViewModel
                                         )
                                     }

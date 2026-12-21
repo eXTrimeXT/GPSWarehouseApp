@@ -62,8 +62,11 @@ fun AssetTypeListScreen(
     // Состояние для диалога выбора
     var ambiguousScanData by remember { mutableStateOf<Pair<String, String>?>(null) }
 
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
     // Загружаем данные при открытии экрана
-    LaunchedEffect(Unit) {
+    LaunchedEffect(Unit, isOnline) {
         mainViewModel.loadPermissions()
         assetViewModel.loadAssetTypes()
     }

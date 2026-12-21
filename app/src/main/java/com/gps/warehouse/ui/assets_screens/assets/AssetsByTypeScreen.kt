@@ -85,7 +85,10 @@ fun AssetsByTypeScreen(
     // Состояние для диалога выбора
     var ambiguousScanData by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    LaunchedEffect(Unit) {
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
+    LaunchedEffect(Unit, isOnline) {
         Log.d(TAG, "Initial load: requesting asset statuses")
         assetViewModel.loadAssetStatuses()
     }
@@ -192,7 +195,8 @@ fun AssetsByTypeScreen(
         parentId,
         locationId,
         currentPage,
-        assetTypeId
+        assetTypeId,
+        isOnline
     ) {
         Log.d(
             TAG,

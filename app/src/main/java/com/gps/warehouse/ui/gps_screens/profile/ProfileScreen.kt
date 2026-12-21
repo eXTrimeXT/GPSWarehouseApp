@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 fun ProfileScreen(
     navController: NavHostController,
     viewModel: MainViewModel,
+    mainViewModel: MainViewModel,
     assetViewModel: AssetViewModel
 ) {
     // ─── ИЗМЕНЕНИЕ: читаем profileState (новый StateFlow) ───
@@ -46,7 +47,10 @@ fun ProfileScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
+    LaunchedEffect(Unit, isOnline) {
         viewModel.loadUserProfile()
         assetViewModel.getEmployeeMe()
     }

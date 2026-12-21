@@ -133,8 +133,11 @@ fun AssetDetailsScreen(
     val cameraScanEnabled by mainViewModel.cameraScanEnabled.collectAsState()
     var showCameraDialog by remember { mutableStateOf(false) }
 
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
     // Загружаем данные при открытии
-    LaunchedEffect(assetId, materialId) {
+    LaunchedEffect(assetId, materialId, isOnline) {
         firstLoadData(
             viewModel = assetViewModel,
             assetId = assetId,
