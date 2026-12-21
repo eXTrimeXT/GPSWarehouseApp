@@ -146,6 +146,16 @@ class LocalStorage @Inject constructor(private val context: Context) {
             .apply()
     }
 
+    fun saveUserFullName(fullName: String) {
+        cachePrefs.edit()
+            .putString("cache_user_full_name", fullName)
+            .apply()
+    }
+
+    fun getCachedUserFullName(): String? {
+        return cachePrefs.getString("cache_user_full_name", null)
+    }
+
     fun getCachedPermissions(): List<PermissionDto> {
         val json = cachePrefs.getString("cache_permissions", null) ?: return emptyList()
         return try { gson.fromJson(json, object : TypeToken<List<PermissionDto>>() {}.type) } catch (e: Exception) { emptyList() }

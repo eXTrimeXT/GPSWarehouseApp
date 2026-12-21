@@ -119,7 +119,6 @@ class InventoryRepository @Inject constructor(
     ) {
         withContext(Dispatchers.IO) {
             // Перезаписываем
-//            assetDao.updateLocalQty(assetId, sessionId, quantityFact)
             assetDao.updateLocalQtyAndSetPending(assetId, sessionId, quantityFact, employeeName)
 
             // Создаём запись в очереди
@@ -128,7 +127,8 @@ class InventoryRepository @Inject constructor(
                 assetId = assetId,
                 materialId = materialId,
                 quantity = quantityFact,
-                timestamp = System.currentTimeMillis()
+                timestamp = System.currentTimeMillis(),
+                employeeFullName = employeeName
             )
             scanActionDao.addAction(action)
             Log.d(TAG, "processOfflineScan: Создаём запись в очереди: sessionId=$sessionId, assetId=$assetId materialId=$materialId, quantityFact=$quantityFact")
@@ -260,7 +260,8 @@ class InventoryRepository @Inject constructor(
                     isChecked = item.isChecked,
                     localScannedQty = item.quantityFact ?: 0,
                     note = item.note,
-                    hasPendingSync = false // При полной синхронизации сбрасываем флаг
+                    hasPendingSync = false, // При полной синхронизации сбрасываем флаг
+                    checkedByFullName = item.checkedByFullName
                 )
             }
             if (localAssets.isNotEmpty()) {

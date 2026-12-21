@@ -1100,71 +1100,6 @@ class AssetViewModel @Inject constructor(
      * Если сеть есть — можем использовать серверную пагинацию (опционально).
      * Если сети нет или включен режим "Локальный поиск" — фильтруем Room.
      */
-//    fun loadInventorizationItemsWithOfflineSupport(
-//        sessionId: String,
-//        name: String? = null,
-//        inventoryId: String? = null,
-//        serialNumber: String? = null,
-//        materialId: String? = null,
-//        isChecked: String? = null,
-//    ) {
-//        viewModelScope.launch {
-//            // Переключаем UI в состояние загрузки только если список пуст
-//            if (_inventorizationItemsUiState.value !is AssetUiState.InventorizationItemsLoaded) {
-//                _inventorizationItemsUiState.value = AssetUiState.Loading
-//            }
-//
-//            // Получаем поток ВСЕХ активов из Room
-//            inventoryRepository.getAllAssetsForOfflineFiltering(sessionId).collect { allAssets ->
-//
-//                // Применяем фильтры локально
-//                val filteredAssets = allAssets.filter { asset ->
-//                    var match = true
-//
-//                    // Фильтр по имени/поиску
-//                    if (!name.isNullOrBlank()) {
-//                        match = match && (asset.name?.contains(name, ignoreCase = true) == true)
-//                    }
-//
-//                    // Фильтр по инвентарному номеру
-//                    if (!inventoryId.isNullOrBlank()) {
-//                        match = match && (asset.inventoryId?.contains(inventoryId, ignoreCase = true) == true)
-//                    }
-//
-//                    // Фильтр по серийному номеру
-//                    if (!serialNumber.isNullOrBlank()) {
-//                        match = match && (asset.serialNumber?.contains(serialNumber, ignoreCase = true) == true)
-//                    }
-//
-//                    // Фильтр по Material ID
-//                    if (!materialId.isNullOrBlank()) {
-//                        match = match && (asset.materialId?.contains(materialId, ignoreCase = true) == true)
-//                    }
-//
-//                    // Фильтр по статусу проверки
-//                    if (isChecked != null) {
-//                        val isCheckRequired = isChecked == "checked"
-//                        match = match && (asset.isChecked == isCheckRequired)
-//                    }
-//
-//                    match
-//                }
-//
-//                // Маппим отфильтрованные Entity в DTO для UI
-//                val dtos = filteredAssets.map { assetEntityToDto(it) }
-//
-//                // Обновляем StateFlow
-//                _inventorizationItemsUiState.value = AssetUiState.InventorizationItemsLoaded(
-//                    items = dtos,
-//                    total = dtos.size,
-//                    hasNext = false, // В оффлайне пагинация не нужна, мы показали всё
-//                    sessionId = sessionId.toIntOrNull() ?: 0
-//                )
-//            }
-//        }
-//    }
-// В AssetViewModel.kt
-
     fun loadInventorizationItemsWithOfflineSupport(
         sessionId: String,
         name: String? = null,
@@ -1720,7 +1655,8 @@ class AssetViewModel @Inject constructor(
      */
     fun scanItem(sessionId: String, assetId: String, materialId: String?, quantityFact: Int) {
         viewModelScope.launch {
-            val employeeName = _employeeMe.value?.fullNameRu
+//            val employeeName = _employeeMe.value?.fullNameRu
+            val employeeName = localStorage.getCachedUserFullName()
             inventoryRepository.processOfflineScan(
                 sessionId = sessionId,
                 assetId = assetId,
@@ -2008,6 +1944,7 @@ class AssetViewModel @Inject constructor(
             try {
                 val response = assetApiService.getEmployeeMe(token = "Bearer ${getToken()}")
                 _employeeMe.value = response
+                localStorage.saveUserFullName(response.fullNameRu)
             } catch (e: CancellationException) {
                 throw e   // отмена — не ошибка, пробрасываем
             } catch (e: Exception) {

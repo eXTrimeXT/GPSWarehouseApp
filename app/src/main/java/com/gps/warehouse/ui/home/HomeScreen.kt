@@ -64,6 +64,7 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) {
         mainViewModel.loadUserProfile()
+        assetViewModel.getEmployeeMe()
         assetViewModel.loadNotifications()
     }
 

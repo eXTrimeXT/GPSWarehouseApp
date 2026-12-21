@@ -16,5 +16,6 @@ data class ScanActionEntity(
     val errorMessage: String? = null,
 
     val inventorizationId: Int? = null,     // ID элемента инвентаризации (для sync-batch)
-    val retryCount: Int = 0                 // Количество попыток (для exponential backoff)
+    val retryCount: Int = 0,                // Количество попыток (для exponential backoff)
+    val employeeFullName: String? = null,
 )

@@ -15,7 +15,7 @@ import com.gps.warehouse.data.local.assets_inventorization.entity.ScanActionEnti
         AssetEntity::class,
         ScanActionEntity::class
     ],
-    version = 8,
+    version = 10,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {

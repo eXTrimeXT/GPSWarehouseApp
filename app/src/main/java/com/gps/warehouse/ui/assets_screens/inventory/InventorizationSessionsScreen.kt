@@ -273,8 +273,8 @@ fun InventorizationSessionsScreen(
         }
     }
 
-    // === ЗАПРОС ПРИ ИЗМЕНЕНИИ ФИЛЬТРОВ ===
-    LaunchedEffect(searchQuery, inventoryId, serialNumber, materialId) {
+    // === ЗАПРОС ПРИ ИЗМЕНЕНИИ ФИЛЬТРОВ или СЕТИ ===
+    LaunchedEffect(searchQuery, inventoryId, serialNumber, materialId, isOnline) {
         assetViewModel.loadInventorizationSessions(
             page = 1,
             append = false,
@@ -698,7 +698,6 @@ fun InventorizationSessionsContent(
                                 items(items, key = { it.sessionId }) { session ->
                                     // Безопасно получаем количество pending действий
                                     val countForSession = pendingCount[session.sessionId.toString()] ?: 0
-
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         SessionCard(
                                             session = session,
@@ -1116,32 +1115,6 @@ fun SessionCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 )
             }
-        }
-    }
-}
-
-@Composable
-fun SessionCardWithSyncStatus(
-    session: InventorizationSessionDto,
-    pendingCount: Int,
-    isOnline: Boolean,
-    onClick: () -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        // Оригинальная карточка сессии
-        SessionCard(
-            session = session,
-            onClick = onClick
-        )
-
-        // Статус бар синхронизации, если есть несохраненные данные
-        if (pendingCount > 0) {
-            SyncStatusBar(
-                pendingCount = pendingCount,
-                isOnline = isOnline,
-                context = SessionSyncContext.SESSION_LIST_ITEM, // Используем наш новый контекст
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
-            )
         }
     }
 }

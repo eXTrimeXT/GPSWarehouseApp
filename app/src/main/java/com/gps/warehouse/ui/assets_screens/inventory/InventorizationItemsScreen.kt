@@ -383,28 +383,6 @@ fun InventorizationItemsScreen(
         isOnline,
         hasPendingSyncFilter
     ) {
-//        val hasFilters = !searchQuery.isBlank() ||
-//                !inventoryId.isBlank() ||
-//                !serialNumber.isBlank() ||
-//                !materialId.isBlank() ||
-//                isCheckedFilter != null
-//
-//        // ЛОГИКА ВЫБОРА РЕЖИМА:
-//        // 1. Если есть фильтры ИЛИ нет сети -> Используем мощный оффлайн-поиск по Room
-//        // 2. Если нет фильтров И есть сеть -> Можно использовать старую пагинацию (опционально)
-//
-//        if (hasFilters || !isOnline) {
-//            assetViewModel.loadInventorizationItemsWithOfflineSupport(
-//                sessionId = sessionId.toString(),
-//                name = searchQuery.takeIf { it.isNotBlank() },
-//                inventoryId = inventoryId.takeIf { it.isNotBlank() },
-//                serialNumber = serialNumber.takeIf { it.isNotBlank() },
-//                materialId = materialId.takeIf { it.isNotBlank() },
-//                isChecked = isCheckedFilter,
-//                hasPendingSyncFilter = hasPendingSyncFilter
-//            )
-//        } else {
-//        ) {
         val hasTextFilters = !searchQuery.isBlank() ||
                 !inventoryId.isBlank() ||
                 !serialNumber.isBlank() ||
@@ -453,9 +431,9 @@ fun InventorizationItemsScreen(
     }
 
     // Проверка изменения состояния сети (только для разработки)
-    LaunchedEffect(isOnline) {
-        Log.w(TAG, "CHECK IS ONLINE = $isOnline")
-    }
+//    LaunchedEffect(isOnline) {
+//        Log.w(TAG, "CHECK IS ONLINE = $isOnline")
+//    }
 
     // ==================== ОТЛОЖЕННОЕ ВЫДЕЛЕНИЕ после перезагрузки списка ====================
     LaunchedEffect(uiState, pendingSelectAssetId) {
@@ -631,7 +609,7 @@ fun InventorizationItemsScreen(
                         sessionId = sessionId.toString(),
                         assetId = asset.inventorizationId.toString(),
                         materialId = asset.materialId,
-                        quantityFact = qty  // передаём введённое количество
+                        quantityFact = qty,  // передаём введённое количество
                     )
                     // Закрываем выделение карточки
                     selectedAsset = null
@@ -1130,204 +1108,6 @@ fun InventorizationItemsContent(
 }
 
 // ==================== КАРТОЧКА АКТИВА ====================
-//@Composable
-//fun InventoryItemCard(
-//    item: InventorizationItemDto,
-//    isSelected: Boolean,
-//    onClick: () -> Unit,
-//    onLongClick: () -> Unit = {},
-//    inputQty: String = "",
-//    onQtyChange: (String) -> Unit = {},
-//    onConfirmClick: () -> Unit = {},
-//    focusRequester: FocusRequester? = null,
-//    isLoading: Boolean = false
-//) {
-//    var textFieldValue by remember(inputQty) {
-//        mutableStateOf(TextFieldValue(text = inputQty, selection = TextRange(inputQty.length)))
-//    }
-//    LaunchedEffect(inputQty) {
-//        textFieldValue = TextFieldValue(text = inputQty, selection = TextRange(inputQty.length))
-//    }
-//
-//    val containerColor = when {
-//        isSelected -> if (item.isChecked) MaterialTheme.colorScheme.tertiaryContainer
-//        else MaterialTheme.colorScheme.primaryContainer
-//        else -> MaterialTheme.colorScheme.surface
-//    }
-//
-//    Card(
-//        modifier = Modifier
-//            .fillMaxWidth()
-//            .combinedClickable(
-//                onClick = onClick,
-//                onLongClick = {
-//                    // Лёгкая вибрация для тактильного отклика
-//                    android.os.VibrationEffect.createOneShot(
-//                        30,
-//                        android.os.VibrationEffect.DEFAULT_AMPLITUDE
-//                    )
-//                    onLongClick()
-//                }
-//            ),
-//        colors = CardDefaults.cardColors(containerColor = containerColor),
-//        elevation = CardDefaults.cardElevation(2.dp)
-//    ) {
-//        Column(modifier = Modifier.padding(16.dp)) {
-//            // === Шапка: название + статус + SAP ===
-//            Row(verticalAlignment = Alignment.CenterVertically) {
-//                Text(
-//                    item.assetName,
-//                    modifier = Modifier.weight(0.75f),
-//                    style = MaterialTheme.typography.titleMedium,
-//                    fontWeight = FontWeight.Bold
-//                )
-//                Spacer(Modifier.width(8.dp))
-//                Icon(
-//                    imageVector = if (item.isChecked) Icons.Default.CheckCircle else Icons.Default.Error,
-//                    contentDescription = if (item.isChecked) "Сверено" else "Не сверено",
-//                    tint = if (item.isChecked) Color(0, 150, 0, 255) else Color.Red,
-//                    modifier = Modifier
-//                        .size(20.dp)
-//                        .weight(0.1f)
-//                )
-//                if (item.materialId != null) SapBadge()
-//            }
-//
-//            Text("Asset ID: ${item.assetId ?: "Не указан"}",
-//                style = MaterialTheme.typography.bodyMedium,
-//                color = MaterialTheme.colorScheme.primary)
-//            Text("Номер SAP: ${item.materialId ?: "Не указан"}",
-//                style = MaterialTheme.typography.bodyMedium,
-//                color = MaterialTheme.colorScheme.primary)
-//            item.serialNumber?.let { Text("Серийный номер: $it", style = MaterialTheme.typography.bodyMedium) }
-//            item.inventoryId?.let { Text("Инв. номер: $it", style = MaterialTheme.typography.bodyMedium) }
-//            item.checkedByFullName?.let { Text("Отсканировал: $it", style = MaterialTheme.typography.bodyMedium) }
-//
-//            // === КОМПАКТНОЕ ОТОБРАЖЕНИЕ ПРИМЕЧАНИЯ ===
-//            val hasNote = !item.note.isNullOrBlank()
-//            Surface(
-//                modifier = Modifier
-//                    .fillMaxWidth()
-//                    .padding(top = 8.dp)
-//                    .combinedClickable(
-//                        onClick = {}, // клик по note не делает ничего, чтобы не конфликтовать с карточкой
-//                        onLongClick = onLongClick
-//                    ),
-//                shape = RoundedCornerShape(8.dp),
-//                color = if (hasNote) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-//                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-//            ) {
-//                Row(
-//                    modifier = Modifier
-//                        .fillMaxWidth()
-//                        .padding(horizontal = 10.dp, vertical = 6.dp),
-//                    verticalAlignment = Alignment.CenterVertically
-//                ) {
-//                    Icon(
-//                        imageVector = Icons.Default.EditNote,
-//                        contentDescription = "Примечание",
-//                        tint = if (hasNote) MaterialTheme.colorScheme.secondary
-//                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-//                        modifier = Modifier.size(16.dp)
-//                    )
-//                    Spacer(Modifier.width(6.dp))
-//                    Text(
-//                        text = if (hasNote) item.note!! else "Нет примечания • долгое нажатие, чтобы добавить",
-//                        style = MaterialTheme.typography.bodySmall,
-//                        color = if (hasNote) MaterialTheme.colorScheme.onSecondaryContainer
-//                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-//                        maxLines = 2,
-//                        overflow = TextOverflow.Ellipsis,
-//                        modifier = Modifier.weight(1f)
-//                    )
-//                }
-//            }
-//
-//            Spacer(modifier = Modifier.height(8.dp))
-//
-//            // === План / Факт ===
-//            Row(
-//                modifier = Modifier.fillMaxWidth(),
-//                horizontalArrangement = Arrangement.SpaceBetween,
-//                verticalAlignment = Alignment.CenterVertically
-//            ) {
-//                Text("План: ${item.quantity ?: 0}", style = MaterialTheme.typography.bodySmall)
-//                Spacer(modifier = Modifier.width(16.dp))
-//
-//                if (isSelected) {
-//                    Row(
-//                        verticalAlignment = Alignment.CenterVertically,
-//                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-//                        modifier = Modifier.weight(1f)
-//                    ) {
-//                        if (isLoading) {
-//                            Text("Сохранение…",
-//                                style = MaterialTheme.typography.bodySmall,
-//                                fontWeight = FontWeight.Medium,
-//                                color = MaterialTheme.colorScheme.primary)
-//                            Spacer(Modifier.width(4.dp))
-//                            CircularProgressIndicator(
-//                                modifier = Modifier.size(20.dp), strokeWidth = 2.dp,
-//                                color = MaterialTheme.colorScheme.primary
-//                            )
-//                        } else {
-//                            Text("Факт:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-//                            OutlinedTextField(
-//                                value = textFieldValue,
-//                                onValueChange = { newValue ->
-//                                    textFieldValue = newValue
-//                                    onQtyChange(newValue.text)
-//                                },
-//                                placeholder = { Text("0", style = MaterialTheme.typography.bodySmall) },
-//                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-//                                keyboardActions = KeyboardActions(onDone = { onConfirmClick() }),
-//                                modifier = Modifier
-//                                    .weight(1f)
-//                                    .height(50.dp)
-//                                    .then(
-//                                        if (focusRequester != null) Modifier.focusRequester(
-//                                            focusRequester
-//                                        ) else Modifier
-//                                    ),
-//                                singleLine = true,
-//                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-//                                colors = OutlinedTextFieldDefaults.colors(
-//                                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-//                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
-//                                ),
-//                                shape = MaterialTheme.shapes.small,
-//                                enabled = !item.isChecked,
-//                            )
-//                            if (!item.isChecked) {
-//                                IconButton(
-//                                    onClick = onConfirmClick,
-//                                    enabled = textFieldValue.text.toIntOrNull() != null,
-//                                    modifier = Modifier.size(32.dp)
-//                                ) {
-//                                    Icon(
-//                                        Icons.Default.Check, "Подтвердить",
-//                                        modifier = Modifier.size(18.dp),
-//                                        tint = if (textFieldValue.text.toIntOrNull() != null)
-//                                            MaterialTheme.colorScheme.primary
-//                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-//                                    )
-//                                }
-//                            }
-//                        }
-//                    }
-//                } else {
-//                    Text(
-//                        "Факт: ${item.quantityFact ?: "–"}",
-//                        style = MaterialTheme.typography.bodySmall,
-//                        fontWeight = FontWeight.SemiBold,
-//                        color = MaterialTheme.colorScheme.primary
-//                    )
-//                }
-//            }
-//        }
-//    }
-//}
-
 @Composable
 fun InventoryItemCard(
     item: InventorizationItemDto,
