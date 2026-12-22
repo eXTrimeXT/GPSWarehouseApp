@@ -47,20 +47,20 @@ enum class EditField {
 @Composable
 fun WmsWriteOffScreen(
     navController: NavHostController,
-    viewModel: MainViewModel
+    mainViewModel: MainViewModel
 ) {
     val TAG = "WmsWriteOffScreen"
     var writeOffItems by remember { mutableStateOf<List<WmsWriteOffItem>>(emptyList()) }
-    val uiState by viewModel.wmsWriteOffState.collectAsState()
+    val uiState by mainViewModel.wmsWriteOffState.collectAsState()
     val context = LocalContext.current
 
     // Подписываемся на настройку
-    val cameraScanEnabled by viewModel.cameraScanEnabled.collectAsState()
+    val cameraScanEnabled by mainViewModel.cameraScanEnabled.collectAsState()
     // Флаг показа диалога камеры
     var showCameraDialog by remember { mutableStateOf(false) }
 
     // Наблюдаем за доступными складами из ViewModel
-    val availableWarehouses by viewModel.availableWarehouses.collectAsState()
+    val availableWarehouses by mainViewModel.availableWarehouses.collectAsState()
     val availableStorages by remember(availableWarehouses) {
         mutableStateOf(availableWarehouses.filter { it.isVirtual == "0" }.map { it.name }.distinct().sorted())
     }
@@ -83,7 +83,7 @@ fun WmsWriteOffScreen(
 
     // Загружаем доступные склады при входе на экран
     LaunchedEffect(Unit) {
-        viewModel.loadAvailableWarehouses()
+        mainViewModel.loadAvailableWarehouses()
     }
 
     // Хелпер для сканера Honeywell
@@ -156,7 +156,7 @@ fun WmsWriteOffScreen(
         scannerManager.init()
         onDispose {
             scannerManager.release()
-            viewModel.resetWriteOffState()
+            mainViewModel.resetWriteOffState()
         }
     }
 
@@ -241,7 +241,7 @@ fun WmsWriteOffScreen(
                 Button(
                     onClick = {
                         writeOffItems = emptyList()
-                        viewModel.resetWriteOffState()
+                        mainViewModel.resetWriteOffState()
                         if (navController.previousBackStackEntry != null) {
                             navController.popBackStack()
                         }
@@ -286,12 +286,12 @@ fun WmsWriteOffScreen(
         uiState = uiState,
         onWriteOffClick = {
             if (writeOffItems.isNotEmpty()) {
-                viewModel.writeOffWmsMaterials(writeOffItems)
+                mainViewModel.writeOffWmsMaterials(writeOffItems)
             } else {
                 Toast.makeText(context, "Добавьте хотя бы один материал", Toast.LENGTH_SHORT).show()
             }
         },
-        onRetryClick = { viewModel.loadWmsData() },
+        onRetryClick = { mainViewModel.loadWmsData() },
         onBackClick = {
             if (navController.previousBackStackEntry != null) {
                 navController.popBackStack()

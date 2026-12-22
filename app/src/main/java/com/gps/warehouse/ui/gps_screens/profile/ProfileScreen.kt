@@ -40,7 +40,6 @@ fun ProfileScreen(
     mainViewModel: MainViewModel,
     assetViewModel: AssetViewModel
 ) {
-    // ─── ИЗМЕНЕНИЕ: читаем profileState (новый StateFlow) ───
     val profileState by viewModel.profileState.collectAsState()
     val employeeMeFull by assetViewModel.employeeMe.collectAsState()
 
@@ -90,8 +89,7 @@ fun ProfileScreen(
             }
         )
     }
-
-    // ─── ИЗМЕНЕНИЕ: profileState вместо uiState ───
+    
     ProfileContent(
         profileState = profileState,
         employeeMeFull = employeeMeFull,
@@ -110,7 +108,6 @@ fun ProfileScreen(
 
 @Composable
 fun ProfileContent(
-    // ─── ИЗМЕНЕНИЕ: ProfileState вместо UiState ───
     profileState: MainViewModel.ProfileState,
     employeeMeFull: AssetUserFullResponse?,
     onLogoutClick: () -> Unit,

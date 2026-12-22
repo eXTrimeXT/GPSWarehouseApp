@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
@@ -56,7 +57,7 @@ fun OfflineBannerOverlay(
         visible = !isOnline,
         enter = expandVertically(animationSpec = tween(300)) + fadeIn(),
         exit = shrinkVertically(animationSpec = tween(300)) + fadeOut(),
-        modifier = modifier
+        modifier = modifier.statusBarsPadding()
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -68,7 +69,8 @@ fun OfflineBannerOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
                 Surface(
                     shape = CircleShape,
@@ -89,19 +91,12 @@ fun OfflineBannerOverlay(
 
                 Spacer(Modifier.width(12.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Нет подключения к сети",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.Black,
-                        fontWeight = SemiBold
-                    )
-//                    Text(
-//                        text = "Показаны кешированные данные",
-//                        style = MaterialTheme.typography.bodySmall,
-//                        color = Color.Black.copy(alpha = 0.75f)
-//                    )
-                }
+                Text(
+                    text = "Нет подключения к сети",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.Black,
+                    fontWeight = SemiBold
+                )
 
                 if (onRetryClick != null) {
                     TextButton(

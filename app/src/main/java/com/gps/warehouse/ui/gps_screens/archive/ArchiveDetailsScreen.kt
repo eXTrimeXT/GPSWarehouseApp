@@ -32,16 +32,18 @@ private val materialStatusFilters = listOf(
 fun OrderDetailsScreen(
     orderNumber: String,
     navController: NavHostController,
-    viewModel: MainViewModel
+    mainViewModel: MainViewModel
 ) {
-    // ─── ИЗМЕНЕНИЕ: orderMaterialsState вместо uiState ───
-    val orderMaterialsState by viewModel.orderMaterialsState.collectAsState()
+    val orderMaterialsState by mainViewModel.orderMaterialsState.collectAsState()
+
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatus by remember { mutableStateOf("all") }
 
-    LaunchedEffect(orderNumber) {
-        viewModel.loadMaterials(orderNumber)
+    LaunchedEffect(orderNumber, isOnline) {
+        if (isOnline) mainViewModel.loadMaterials(orderNumber)
     }
 
     OrderDetailsContent(
@@ -56,7 +58,7 @@ fun OrderDetailsScreen(
                 navController.popBackStack()
             }
         },
-        onRetryClick = { viewModel.loadMaterials(orderNumber) }
+        onRetryClick = { mainViewModel.loadMaterials(orderNumber) }
     )
 }
 

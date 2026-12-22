@@ -1,13 +1,23 @@
 package com.gps.warehouse.ui.assets_screens.notifications
 
-import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -16,10 +26,32 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.RequestPage
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DividerDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,7 +66,7 @@ import com.gps.warehouse.ui.AssetViewModel
 import com.gps.warehouse.ui.components.ErrorStateView
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
-import com.gps.warehouse.utils.TAG
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.utils.formatIsoToReadable
 import kotlinx.coroutines.delay
 
@@ -71,7 +103,8 @@ fun NotificationsScreen(
     sessionId: Int? = null,
     highlightNotificationId: Int? = null,
     onHighlightHandled: () -> Unit = {},
-    assetViewModel: AssetViewModel
+    assetViewModel: AssetViewModel,
+    mainViewModel: MainViewModel
 ) {
     val uiState by assetViewModel.notificationsUiState.collectAsState()
 
@@ -85,18 +118,25 @@ fun NotificationsScreen(
 
     val inventorizationSessions by assetViewModel.inventorizationSessions.collectAsState()
 
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
     // Загружаем уведомления по активу или сессии инвентаризации
-    LaunchedEffect(assetId, sessionId) {
+    LaunchedEffect(assetId, sessionId, isOnline) {
         assetViewModel.loadNotifications(assetId = assetId, sessionId = sessionId)
-        if (sessionId != null) { assetViewModel.loadInventorizationSessions(sessionId = sessionId) }
-        else { assetViewModel.loadInventorizationSessions() }
+        if (sessionId != null) {
+            assetViewModel.loadInventorizationSessions(sessionId = sessionId)
+        } else {
+            assetViewModel.loadInventorizationSessions()
+        }
     }
 
     // Обработка прокрутки и включения подсветки
     LaunchedEffect(highlightNotificationId, uiState) {
         if (highlightNotificationId != null &&
             uiState is AssetViewModel.AssetUiState.NotificationsLoaded &&
-            highlightedId != highlightNotificationId) {
+            highlightedId != highlightNotificationId
+        ) {
 
             // Сбрасываем фильтры, чтобы элемент гарантированно попал в видимый список
             filterState = NotificationFilterState()
@@ -104,7 +144,8 @@ fun NotificationsScreen(
             // Короткая пауза, чтобы UI успел перерисовать список без фильтров
             delay(100)
 
-            val currentList = (uiState as AssetViewModel.AssetUiState.NotificationsLoaded).notifications
+            val currentList =
+                (uiState as AssetViewModel.AssetUiState.NotificationsLoaded).notifications
             val index = currentList.indexOfFirst { it.notificationId == highlightNotificationId }
 
             if (index != -1) {
@@ -151,9 +192,12 @@ fun NotificationsScreen(
                     notification.assetId != null -> {
                         navController.navigate("asset_details/${notification.assetId}")
                     }
+
                     notification.sessionId != null -> {
 //                        assetViewModel.loadInventorizationSessions(sessionId = notification.sessionId)
-                        val status = inventorizationSessions?.filter { it.sessionId == notification.sessionId}?.first()?.status
+                        val status =
+                            inventorizationSessions?.filter { it.sessionId == notification.sessionId }
+                                ?.first()?.status
                         val isCompleted = status == "completed"
                         navController.navigate("inventorization_items/${notification.sessionId}/${isCompleted}")
                     }
@@ -183,12 +227,14 @@ fun NotificationsContent(
         is AssetViewModel.AssetUiState.Loading -> {
             SplashLoadingScreen()
         }
+
         is AssetViewModel.AssetUiState.Error -> {
             ErrorStateView(
                 message = uiState.message,
                 onRetry = onRetry
             )
         }
+
         is AssetViewModel.AssetUiState.NotificationsLoaded -> {
             // Применяем фильтрацию
             val filteredList = uiState.notifications.filter { notification ->
@@ -201,7 +247,10 @@ fun NotificationsContent(
                 val matchesSearch = query.isBlank() ||
                         notification.eventTypeRu.contains(query, ignoreCase = true) ||
                         (notification.assetName?.contains(query, ignoreCase = true) == true) ||
-                        (notification.initiatorFullName?.contains(query, ignoreCase = true) == true) ||
+                        (notification.initiatorFullName?.contains(
+                            query,
+                            ignoreCase = true
+                        ) == true) ||
                         (notification.sessionId?.toString()?.contains(query) == true)
 
                 matchesDirection && matchesStatus && matchesSearch
@@ -257,6 +306,7 @@ fun NotificationsContent(
                 }
             }
         }
+
         else -> {
             SplashLoadingScreen()
         }
@@ -324,7 +374,12 @@ fun NotificationFilterBar(
                         FilterChip(
                             selected = filterState.direction == filter,
                             onClick = { onFilterStateChange(filterState.copy(direction = filter)) },
-                            label = { Text(filter.title, style = MaterialTheme.typography.labelMedium) },
+                            label = {
+                                Text(
+                                    filter.title,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -343,7 +398,12 @@ fun NotificationFilterBar(
                         FilterChip(
                             selected = filterState.status == filter,
                             onClick = { onFilterStateChange(filterState.copy(status = filter)) },
-                            label = { Text(filter.title, style = MaterialTheme.typography.labelMedium) }
+                            label = {
+                                Text(
+                                    filter.title,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         )
                     }
                 }
@@ -356,7 +416,11 @@ fun NotificationFilterBar(
 // UI КОМПОНЕНТЫ: Элемент списка
 // ==========================================
 @Composable
-fun NotificationItem(notification: NotificationDto, isHighlighted: Boolean = false, onClick: () -> Unit) {
+fun NotificationItem(
+    notification: NotificationDto,
+    isHighlighted: Boolean = false,
+    onClick: () -> Unit
+) {
     val highlightColor = when (notification.eventType) {
         "write_off_approved" -> Color(0xFF4CAF50)
         "write_off_rejected", "user_declined" -> Color(0xFFE53935)
@@ -438,13 +502,13 @@ fun NotificationItem(notification: NotificationDto, isHighlighted: Boolean = fal
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (notification.direction == DirectionFilter.INCOMING.apiValue) {
-                Badge(
-                    containerColor = when (notification.status) {
-                        "unread" -> MaterialTheme.colorScheme.primary
-                        "declined" -> MaterialTheme.colorScheme.error
-                        else -> Color.Gray
-                    }
-                ) {
+                    Badge(
+                        containerColor = when (notification.status) {
+                            "unread" -> MaterialTheme.colorScheme.primary
+                            "declined" -> MaterialTheme.colorScheme.error
+                            else -> Color.Gray
+                        }
+                    ) {
                         Text(
                             text = notification.statusRu,
                             style = MaterialTheme.typography.labelSmall,
@@ -472,35 +536,79 @@ fun NotificationItem(notification: NotificationDto, isHighlighted: Boolean = fal
 private fun NotificationsContentPreview() {
     val mockNotifications = listOf(
         NotificationDto(
-            notificationId = 111, employeeId = "0000010680", employeeFullName = "Малых Андрей Владимирович",
-            assetId = null, sessionId = 12, eventType = "inventory_started", initiatorId = "0000015370",
-            status = "unread", respondedAt = null, createdAt = "2026-08-27T16:01:39.042276",
-            assetName = null, assetInventoryId = null, initiatorFullName = "Малышев Тимур Максимович",
-            direction = "outgoing", directionRu = "Исходящее", eventTypeRu = "Запущена новая сессия",
+            notificationId = 111,
+            employeeId = "0000010680",
+            employeeFullName = "Малых Андрей Владимирович",
+            assetId = null,
+            sessionId = 12,
+            eventType = "inventory_started",
+            initiatorId = "0000015370",
+            status = "unread",
+            respondedAt = null,
+            createdAt = "2026-08-27T16:01:39.042276",
+            assetName = null,
+            assetInventoryId = null,
+            initiatorFullName = "Малышев Тимур Максимович",
+            direction = "outgoing",
+            directionRu = "Исходящее",
+            eventTypeRu = "Запущена новая сессия",
             statusRu = "Не прочитано"
         ),
         NotificationDto(
-            notificationId = 74, employeeId = "0000012657", employeeFullName = "Евсиков Константин Александрович",
-            assetId = 49, sessionId = null, eventType = "user_declined", initiatorId = "0000015370",
-            status = "declined", respondedAt = null, createdAt = "2026-08-26T12:29:14.756052",
-            assetName = "Актив №3", assetInventoryId = "3333", initiatorFullName = "Малышев Тимур Максимович",
-            direction = "outgoing", directionRu = "Исходящее", eventTypeRu = "Сотрудник отклонил назначение",
+            notificationId = 74,
+            employeeId = "0000012657",
+            employeeFullName = "Евсиков Константин Александрович",
+            assetId = 49,
+            sessionId = null,
+            eventType = "user_declined",
+            initiatorId = "0000015370",
+            status = "declined",
+            respondedAt = null,
+            createdAt = "2026-08-26T12:29:14.756052",
+            assetName = "Актив №3",
+            assetInventoryId = "3333",
+            initiatorFullName = "Малышев Тимур Максимович",
+            direction = "outgoing",
+            directionRu = "Исходящее",
+            eventTypeRu = "Сотрудник отклонил назначение",
             statusRu = "Отклонено"
         ),
         NotificationDto(
-            notificationId = 62, employeeId = "0000015370", employeeFullName = "Малышев Тимур Максимович",
-            assetId = 48, sessionId = null, eventType = "write_off_approved", initiatorId = "0000012657",
-            status = "read", respondedAt = null, createdAt = "2026-08-26T12:26:04.199824",
-            assetName = "Актив №2", assetInventoryId = "INV_NUMBER_48", initiatorFullName = "Евсиков Константин Александрович",
-            direction = "incoming", directionRu = "Входящее", eventTypeRu = "Заявка на списание утверждена",
+            notificationId = 62,
+            employeeId = "0000015370",
+            employeeFullName = "Малышев Тимур Максимович",
+            assetId = 48,
+            sessionId = null,
+            eventType = "write_off_approved",
+            initiatorId = "0000012657",
+            status = "read",
+            respondedAt = null,
+            createdAt = "2026-08-26T12:26:04.199824",
+            assetName = "Актив №2",
+            assetInventoryId = "INV_NUMBER_48",
+            initiatorFullName = "Евсиков Константин Александрович",
+            direction = "incoming",
+            directionRu = "Входящее",
+            eventTypeRu = "Заявка на списание утверждена",
             statusRu = "Прочитано"
         ),
         NotificationDto(
-            notificationId = 61, employeeId = "0000015370", employeeFullName = "Малышев Тимур Максимович",
-            assetId = 48, sessionId = null, eventType = "write_off_approved", initiatorId = "0000012657",
-            status = "unread", respondedAt = null, createdAt = "2026-08-26T12:26:04.199824",
-            assetName = "Актив №2", assetInventoryId = "INV_NUMBER_48", initiatorFullName = "Евсиков Константин Александрович",
-            direction = "incoming", directionRu = "Входящее", eventTypeRu = "Заявка на списание утверждена",
+            notificationId = 61,
+            employeeId = "0000015370",
+            employeeFullName = "Малышев Тимур Максимович",
+            assetId = 48,
+            sessionId = null,
+            eventType = "write_off_approved",
+            initiatorId = "0000012657",
+            status = "unread",
+            respondedAt = null,
+            createdAt = "2026-08-26T12:26:04.199824",
+            assetName = "Актив №2",
+            assetInventoryId = "INV_NUMBER_48",
+            initiatorFullName = "Евсиков Константин Александрович",
+            direction = "incoming",
+            directionRu = "Входящее",
+            eventTypeRu = "Заявка на списание утверждена",
             statusRu = "Не прочитано"
         ),
     )

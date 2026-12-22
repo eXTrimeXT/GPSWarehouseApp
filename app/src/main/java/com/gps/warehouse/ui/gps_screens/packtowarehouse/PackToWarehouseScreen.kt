@@ -34,9 +34,7 @@ fun PackToWarehouseScreen(
     navController: NavHostController,
     viewModel: MainViewModel
 ) {
-    // ─── ИЗМЕНЕНИЕ: новое состояние ───
     val packToWarehouseState by viewModel.packToWarehouseState.collectAsState()
-
     val context = LocalContext.current
 
     // Подписываемся на настройку

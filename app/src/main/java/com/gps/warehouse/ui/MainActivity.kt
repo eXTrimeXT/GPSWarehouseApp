@@ -6,6 +6,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +21,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +33,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.gps.warehouse.ui.assets_screens.assets.AssetDetailsScreen
@@ -43,6 +50,7 @@ import com.gps.warehouse.ui.assets_screens.map.AssetMapWebViewScreen
 import com.gps.warehouse.ui.components.OfflineBannerOverlay
 import com.gps.warehouse.ui.components.SplashLoadingScreen
 import com.gps.warehouse.ui.components.UpdateDialog
+import com.gps.warehouse.ui.components.VersionBannerOverlay
 import com.gps.warehouse.ui.gps_screens.archive.ArchiveScreen
 import com.gps.warehouse.ui.home.HomeScreen
 import com.gps.warehouse.ui.gps_screens.inventory.InventoryCheckScreen
@@ -55,7 +63,7 @@ import com.gps.warehouse.ui.gps_screens.packtowarehouse.PackToWarehouseScreen
 import com.gps.warehouse.ui.gps_screens.profile.ProfileScreen
 import com.gps.warehouse.ui.gps_screens.orders.ReceiveMaterialsScreen
 import com.gps.warehouse.ui.settings.SettingsScreen
-import com.gps.warehouse.ui.gps_screens.warehouse.WarehouseMaterialsScreen
+import com.gps.warehouse.ui.gps_screens.warehouse_materials.WarehouseMaterialsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsItemDetailsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsReceiveScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsRequestsScreen
@@ -90,8 +98,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val mainViewModel: MainViewModel = hiltViewModel()
+            val assetViewModel: AssetViewModel = hiltViewModel()
 
-            // sessionState вместо uiState
             val sessionState by mainViewModel.sessionState.collectAsState()
 
             val themeMode by mainViewModel.themeMode.collectAsState()
@@ -206,7 +214,25 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
+                            // Оверлей отсутствия сети
                             OfflineBannerOverlay(isOnline = isOnline)
+
+                            // Оверлей версии приложения
+                            val currentBackStackEntry by navController.currentBackStackEntryAsState()
+                            val currentRoute by remember {
+                                derivedStateOf { currentBackStackEntry?.destination?.route }
+                            }
+
+                            // Список экранов, где баннер НЕ показывается
+                            val hiddenRoutes = setOf("login", "splash", "settings")
+                            val showVersionBanner = currentRoute !in hiddenRoutes
+                            AnimatedVisibility(
+                                visible = showVersionBanner,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut()
+                            ) {
+                                VersionBannerOverlay(environment = Constants.currentEnvironment.name)
+                            }
 
                             NewYearThemeWrapper(isEnabled = isNewYearTheme, isDarkTheme = isDarkTheme) {
                                 NavHost(
@@ -253,7 +279,6 @@ class MainActivity : ComponentActivity() {
 
                                     // === HOME ===
                                     composable("home") {
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         HomeScreen(
                                             navController = navController,
                                             mainViewModel = mainViewModel,
@@ -261,17 +286,17 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     composable("orders") {
-                                        OrdersScreen(navController = navController, viewModel = mainViewModel)
+                                        OrdersScreen(navController = navController, mainViewModel = mainViewModel)
                                     }
                                     composable("archive") {
-                                        ArchiveScreen(navController = navController, viewModel = mainViewModel)
+                                        ArchiveScreen(navController = navController, mainViewModel = mainViewModel)
                                     }
                                     composable("order_details/{orderNumber}") { backStackEntry ->
                                         val orderNumber = backStackEntry.arguments?.getString("orderNumber") ?: ""
                                         OrderDetailsScreen(
                                             orderNumber = orderNumber,
                                             navController = navController,
-                                            viewModel = mainViewModel
+                                            mainViewModel = mainViewModel
                                         )
                                     }
                                     composable("receive/{orderNumber}") { backStackEntry ->
@@ -279,7 +304,7 @@ class MainActivity : ComponentActivity() {
                                         ReceiveMaterialsScreen(
                                             orderNumber = orderNumber,
                                             navController = navController,
-                                            viewModel = mainViewModel
+                                            mainViewModel = mainViewModel
                                         )
                                     }
                                     composable("packaging") {
@@ -289,7 +314,7 @@ class MainActivity : ComponentActivity() {
                                         PackToWarehouseScreen(navController = navController, viewModel = mainViewModel)
                                     }
                                     composable("inventory") {
-                                        InventoryListScreen(navController = navController, viewModel = mainViewModel)
+                                        InventoryListScreen(navController = navController, mainViewModel = mainViewModel)
                                     }
                                     composable("inventory_check/{orderNumber}") { backStackEntry ->
                                         val orderNumber = backStackEntry.arguments?.getString("orderNumber") ?: ""
@@ -319,19 +344,18 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     composable("wms_requests") {
-                                        WmsRequestsScreen(navController = navController, viewModel = mainViewModel)
+                                        WmsRequestsScreen(navController = navController, mainViewModel = mainViewModel)
                                     }
                                     composable("warehouse") {
-                                        WarehouseMaterialsScreen(navController = navController, viewModel = mainViewModel)
+                                        WarehouseMaterialsScreen(navController = navController, mainViewModel = mainViewModel)
                                     }
                                     composable("wms_receive") {
                                         WmsReceiveScreen(navController = navController, mainViewModel = mainViewModel)
                                     }
                                     composable("wms_write_off") {
-                                        WmsWriteOffScreen(navController = navController, viewModel = mainViewModel)
+                                        WmsWriteOffScreen(navController = navController, mainViewModel = mainViewModel)
                                     }
                                     composable("profile") {
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         ProfileScreen(
                                             navController = navController,
                                             viewModel = mainViewModel,
@@ -345,7 +369,6 @@ class MainActivity : ComponentActivity() {
 
                                     // === АКТИВЫ ===
                                     composable("asset_types") {
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         AssetTypeListScreen(
                                             navController = navController,
                                             assetViewModel = assetViewModel,
@@ -382,7 +405,6 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
                                     ) { backStackEntry ->
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         val assetTypeId = backStackEntry.arguments?.getString("assetTypeId")?.toIntOrNull()
                                         val assetTypeName = backStackEntry.arguments?.getString("assetTypeName")
                                         val serialNumber = backStackEntry.arguments?.getString("serialNumber").orEmpty()
@@ -400,7 +422,6 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     composable("my_assets_list") {
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         AssetsByTypeScreen(
                                             assetTypeName = "Мои активы",
                                             navController = navController,
@@ -412,6 +433,7 @@ class MainActivity : ComponentActivity() {
                                     composable("mobile_devices") {
                                         MobileDevicesScreen(
                                             mobileViewModel = mobileViewModel,
+                                            mainViewModel = mainViewModel,
                                             onDeviceClick = { serialNumber ->
                                                 navController.navigate("mobile_device_detail/$serialNumber")
                                             },
@@ -432,6 +454,7 @@ class MainActivity : ComponentActivity() {
                                             ?: return@composable
                                         MobileDeviceDetailScreen(
                                             mobileViewModel = mobileViewModel,
+                                            mainViewModel = mainViewModel,
                                             serialNumber = serialNumber,
                                             onNavigateBack = {
                                                 if (navController.previousBackStackEntry != null) {
@@ -441,7 +464,6 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     composable("asset_details/{assetId}") { backStackEntry ->
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         val assetId = backStackEntry.arguments?.getString("assetId")?.toIntOrNull()
                                             ?: return@composable
                                         AssetDetailsScreen(
@@ -466,7 +488,6 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
                                     ) { backStackEntry ->
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         val assetIdStr = backStackEntry.arguments?.getString("assetId")
                                         val assetId = assetIdStr?.toIntOrNull()
                                         val materialId = backStackEntry.arguments?.getString("materialId")
@@ -485,20 +506,22 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     composable("my_pcs") {
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
-                                        MyPcsScreen(navController = navController, assetViewModel = assetViewModel)
+                                        MyPcsScreen(
+                                            navController = navController,
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel
+                                        )
                                     }
                                     composable("my_pc_details/{pcId}") { backStackEntry ->
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         val pcId = backStackEntry.arguments?.getString("pcId")?.toIntOrNull() ?: 0
                                         MyPcDetailsScreen(
                                             pcId = pcId,
                                             navController = navController,
-                                            assetViewModel = assetViewModel
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel
                                         )
                                     }
                                     composable("inventorization_sessions") {
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         InventorizationSessionsScreen(
                                             navController = navController,
                                             assetViewModel = assetViewModel,
@@ -512,7 +535,6 @@ class MainActivity : ComponentActivity() {
                                             navArgument("isCompleted") { type = NavType.BoolType }
                                         )
                                     ) { backStackEntry ->
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
                                         val isCompleted = backStackEntry.arguments?.getBoolean("isCompleted") ?: false
                                         InventorizationItemsScreen(
@@ -535,7 +557,6 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
                                     ) { backStackEntry ->
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         val sessionId = backStackEntry.arguments?.getInt("sessionId") ?: 0
                                         val isCompleted = backStackEntry.arguments?.getBoolean("isCompleted") ?: false
                                         val highlightIdStr = backStackEntry.arguments?.getString("highlightId")
@@ -553,17 +574,16 @@ class MainActivity : ComponentActivity() {
                                         AssetMapWebViewScreen(navController = navController)
                                     }
                                     composable("asset_notifications") {
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         val highlightId by mainViewModel.pendingHighlightNotificationId.collectAsState()
                                         NotificationsScreen(
                                             navController = navController,
                                             highlightNotificationId = highlightId,
                                             onHighlightHandled = { mainViewModel.setPendingHighlightId(null) },
-                                            assetViewModel = assetViewModel
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel
                                         )
                                     }
                                     composable("asset_notifications/asset/{assetId}") { backStackEntry ->
-                                        val assetViewModel: AssetViewModel = hiltViewModel()
                                         val assetId = backStackEntry.arguments?.getString("assetId")?.toIntOrNull()
                                         val highlightId by mainViewModel.pendingHighlightNotificationId.collectAsState()
                                         NotificationsScreen(
@@ -571,7 +591,8 @@ class MainActivity : ComponentActivity() {
                                             highlightNotificationId = highlightId,
                                             onHighlightHandled = { mainViewModel.setPendingHighlightId(null) },
                                             assetId = assetId,
-                                            assetViewModel = assetViewModel
+                                            assetViewModel = assetViewModel,
+                                            mainViewModel = mainViewModel
                                         )
                                     }
                                 }

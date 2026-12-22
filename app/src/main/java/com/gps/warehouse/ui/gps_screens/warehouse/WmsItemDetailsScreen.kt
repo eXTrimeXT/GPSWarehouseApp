@@ -101,6 +101,9 @@ fun WmsItemDetailsScreen(
     // === Сканер ===
     val scannerManager = remember { ScannerManager(context) }
 
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
     // Ищем элемент в ТЕКУЩЕМ состоянии
     val currentItem: WmsItemDto? = remember(wmsState, material, storageId) {
         (wmsState as? MainViewModel.WmsState.Loaded)?.items?.find {
@@ -117,8 +120,8 @@ fun WmsItemDetailsScreen(
     }
     val item: WmsItemDto? = currentItem ?: lastFoundItem
 
-    // === НОВОЕ: Локальное состояние для хранения актуальных топологий,
-    // чтобы избежать потери данных при быстром сканировании до обновления ViewModel ===
+    // Локальное состояние для хранения актуальных топологий,
+    // чтобы избежать потери данных при быстром сканировании до обновления ViewModel
     var activeItemPositions by remember(item?.material, item?.storageId) {
         mutableStateOf(item?.position ?: emptyList())
     }
@@ -240,19 +243,14 @@ fun WmsItemDetailsScreen(
     }
 
     // Загрузка топологий при открытии экрана
-    LaunchedEffect(storageId) {
+    LaunchedEffect(storageId, isOnline) {
         scannerManager.init()
-        if (storageId.isNotBlank()) {
+        if (storageId.isNotBlank() && isOnline) {
             mainViewModel.loadTopologies(storageId)
         }
     }
 
     // Инициализация editState когда item и topologies загружены
-//    LaunchedEffect(item, topologies) {
-//        if (item != null && isEditing) {
-//            editState = WmsEditState.fromItem(item)
-//        }
-//    }
     LaunchedEffect(item, topologies) {
         if (item != null && isEditing && editState == null) {
             editState = WmsEditState.fromItem(item)

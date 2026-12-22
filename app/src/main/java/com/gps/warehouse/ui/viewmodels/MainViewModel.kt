@@ -4,8 +4,10 @@ import android.util.Base64
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.gson.Gson
 import com.gps.warehouse.data.local.LocalStorage
 import com.gps.warehouse.data.remote.GPSApiService
+import com.gps.warehouse.data.remote.assets_dto.ApiErrorResponseDto
 import com.gps.warehouse.data.remote.gps_dto.*
 import com.gps.warehouse.utils.AppThemeMode
 import com.gps.warehouse.utils.NetworkMonitor
@@ -22,7 +24,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.json.JSONException
 import org.json.JSONObject
+import retrofit2.HttpException
+import java.net.ConnectException
 import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -401,15 +406,6 @@ class MainViewModel @Inject constructor(
         _sessionState.value = SessionState.Valid(token)
         return true
     }
-
-//    fun logout() {
-//        viewModelScope.launch {
-//            localStorage.clearToken()
-//            currentToken = null
-//            _sessionState.value = SessionState.Expired
-//            Log.e("MainViewModel", "logout: Токен очищен. Выполняется автовыход.")
-//        }
-//    }
 
     suspend fun getTokenOrThrow(): String {
         if (currentToken.isNullOrEmpty() && localStorage.getToken().isNullOrEmpty()) {
@@ -1089,7 +1085,7 @@ class MainViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Log.e("MainViewModel", "Ошибка загрузки запросов", e)
-                _wmsRequestsState.value = WmsRequestsState.Error(e.message ?: "Ошибка")
+                _wmsRequestsState.value = WmsRequestsState.Error(getErrorMessage(e) ?: "Ошибка")
             }
         }
     }

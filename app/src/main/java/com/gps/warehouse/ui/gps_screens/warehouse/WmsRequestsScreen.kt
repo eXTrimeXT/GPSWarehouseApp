@@ -38,12 +38,12 @@ import com.gps.warehouse.utils.ScannerManager
 @Composable
 fun WmsRequestsScreen(
     navController: NavHostController,
-    viewModel: MainViewModel
+    mainViewModel: MainViewModel
 ) {
     val context = LocalContext.current
 
     // новое состояние
-    val wmsRequestsState by viewModel.wmsRequestsState.collectAsState()
+    val wmsRequestsState by mainViewModel.wmsRequestsState.collectAsState()
 
     // Сканер
     val scannerManager = remember { ScannerManager(context) }
@@ -66,14 +66,13 @@ fun WmsRequestsScreen(
     var isResultSuccess by remember { mutableStateOf(false) }
     var resultMessage by remember { mutableStateOf("") }
 
-    // Загрузка данных при входе
-    LaunchedEffect(Unit) {
-        viewModel.loadWmsRequests()
-    }
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
 
-    // ─── УДАЛЕНО: LaunchedEffect(uiState) для WmsRequestAccepted / WmsRequestCancelled / Error ───
-    // В новом MainViewModel cancelWmsRequest / acceptWmsRequest возвращают результат
-    // через коллбэк (Boolean, String?) -> Unit. Вся обработка — в onConfirm диалога.
+    // Загрузка данных при входе
+    LaunchedEffect(Unit, isOnline) {
+        if (isOnline) mainViewModel.loadWmsRequests()
+    }
 
     // Сканер
     LaunchedEffect(Unit) {
@@ -130,8 +129,8 @@ fun WmsRequestsScreen(
                 }
 
                 when (action) {
-                    "cancel" -> viewModel.cancelWmsRequest(req.id, callback)
-                    "accept" -> viewModel.acceptWmsRequest(req.id, callback)
+                    "cancel" -> mainViewModel.cancelWmsRequest(req.id, callback)
+                    "accept" -> mainViewModel.acceptWmsRequest(req.id, callback)
                 }
             }
         )
@@ -160,7 +159,7 @@ fun WmsRequestsScreen(
                 Button(
                     onClick = {
                         showResultDialog = false
-                        viewModel.loadWmsRequests()
+                        mainViewModel.loadWmsRequests()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("OK") }
@@ -182,7 +181,7 @@ fun WmsRequestsScreen(
         isFiltersExpanded = isFiltersExpanded,
         onToggleFilters = { isFiltersExpanded = !isFiltersExpanded },
         onRequestClick = { selectedRequest = it },
-        onRetryClick = { viewModel.loadWmsRequests() },
+        onRetryClick = { mainViewModel.loadWmsRequests() },
         onBackClick = {
             if (navController.previousBackStackEntry != null) {
                 navController.popBackStack()

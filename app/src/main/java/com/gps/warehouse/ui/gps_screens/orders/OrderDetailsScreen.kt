@@ -44,10 +44,9 @@ import kotlinx.coroutines.delay
 fun ReceiveMaterialsScreen(
     orderNumber: String,
     navController: NavHostController,
-    viewModel: MainViewModel
+    mainViewModel: MainViewModel
 ) {
-    // ─── ИЗМЕНЕНИЕ: orderMaterialsState вместо uiState ───
-    val orderMaterialsState by viewModel.orderMaterialsState.collectAsState()
+    val orderMaterialsState by mainViewModel.orderMaterialsState.collectAsState()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -68,6 +67,9 @@ fun ReceiveMaterialsScreen(
 
     var highlightedArticle by remember { mutableStateOf<String?>(null) }
 
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
     LaunchedEffect(highlightedArticle) {
         if (highlightedArticle != null) {
             delay(2000)
@@ -77,8 +79,8 @@ fun ReceiveMaterialsScreen(
 
     val scannerManager = remember { ScannerManager(context) }
 
-    LaunchedEffect(orderNumber) {
-        viewModel.loadMaterials(orderNumber)
+    LaunchedEffect(orderNumber, isOnline) {
+        if (isOnline) mainViewModel.loadMaterials(orderNumber)
     }
 
     LaunchedEffect(Unit) {
@@ -207,7 +209,7 @@ fun ReceiveMaterialsScreen(
             confirmButton = {
                 Button(onClick = {
                     if (isNewMaterial) {
-                        viewModel.addNewMaterialToOrder(
+                        mainViewModel.addNewMaterialToOrder(
                             order = orderNumber,
                             material = editingMaterial!!.material,
                             qty = dialogQty.toIntOrNull() ?: 1,
@@ -223,7 +225,7 @@ fun ReceiveMaterialsScreen(
                             }
                         )
                     } else {
-                        viewModel.changeMaterialOnServer(
+                        mainViewModel.changeMaterialOnServer(
                             order = orderNumber,
                             material = editingMaterial!!.material,
                             qty = dialogQty.toIntOrNull() ?: 1,
@@ -262,7 +264,7 @@ fun ReceiveMaterialsScreen(
             text = { Text("Удалить материал ${materialToDelete!!.material} из заказа?") },
             confirmButton = {
                 Button(onClick = {
-                    viewModel.deleteMaterialFromServer(
+                    mainViewModel.deleteMaterialFromServer(
                         order = orderNumber,
                         material = materialToDelete!!.material,
                         idMat = materialToDelete!!.id,
@@ -308,7 +310,7 @@ fun ReceiveMaterialsScreen(
             materialToDelete = material
             showDeleteConfirmDialog = true
         },
-        onRetry = { viewModel.loadMaterials(orderNumber) },
+        onRetry = { mainViewModel.loadMaterials(orderNumber) },
         onBackClick = {
             if (navController.previousBackStackEntry != null) {
                 navController.popBackStack()

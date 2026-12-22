@@ -51,7 +51,6 @@ fun InventoryCheckScreen(
     navController: NavHostController,
     mainViewModel: MainViewModel
 ) {
-    // inventoryMaterialsState вместо uiState
     val inventoryMaterialsState by mainViewModel.inventoryMaterialsState.collectAsState()
     val inventoryFinishState by mainViewModel.inventoryFinishState.collectAsState()
 
@@ -67,6 +66,9 @@ fun InventoryCheckScreen(
     var inputQty by remember { mutableStateOf("") }
     var showFinishConfirmDialog by remember { mutableStateOf(false) }
     val isOrderActive = mainViewModel.isInventoryActive
+
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
 
     fun processScannedData(scannedData: String) {
         if (scannedData.isNotEmpty()) {
@@ -88,8 +90,8 @@ fun InventoryCheckScreen(
         }
     }
 
-    LaunchedEffect(orderNumber) {
-        mainViewModel.loadInventoryMaterials(orderNumber)
+    LaunchedEffect(orderNumber, isOnline) {
+        if (isOnline) mainViewModel.loadInventoryMaterials(orderNumber)
     }
 
     LaunchedEffect(Unit) {

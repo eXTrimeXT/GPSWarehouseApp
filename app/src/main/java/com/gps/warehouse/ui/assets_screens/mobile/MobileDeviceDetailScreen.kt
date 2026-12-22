@@ -41,17 +41,21 @@ import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.ErrorStateView
 import com.gps.warehouse.ui.components.InfoRow
 import com.gps.warehouse.ui.components.SplashLoadingScreen
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MobileDeviceDetailScreen(
     serialNumber: String,
     mobileViewModel: MobileDevicesViewModel,
+    mainViewModel: MainViewModel,
     onNavigateBack: () -> Unit
 ) {
     val uiState by mobileViewModel.detailUiState.collectAsState()
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
 
-    LaunchedEffect(serialNumber) {
+    LaunchedEffect(serialNumber, isOnline) {
         mobileViewModel.loadDeviceDetails(serialNumber)
     }
 

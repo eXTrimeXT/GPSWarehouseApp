@@ -1,4 +1,4 @@
-package com.gps.warehouse.ui.gps_screens.warehouse
+package com.gps.warehouse.ui.gps_screens.warehouse_materials
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
@@ -29,10 +29,10 @@ import java.util.*
 @Composable
 fun WarehouseMaterialsScreen(
     navController: NavHostController,
-    viewModel: MainViewModel
+    mainViewModel: MainViewModel
 ) {
     val context = LocalContext.current
-    val uiState by viewModel.warehouseMaterialsState.collectAsState()
+    val uiState by mainViewModel.warehouseMaterialsState.collectAsState()
 
     // Даты по умолчанию
     val calendar = Calendar.getInstance()
@@ -53,14 +53,17 @@ fun WarehouseMaterialsScreen(
     // Инициализация сканера
     val scannerManager = remember { ScannerManager(context) }
 
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
     LaunchedEffect(Unit) {
         scannerManager.init()
     }
 
-    LaunchedEffect(startDate, endDate) {
+    LaunchedEffect(startDate, endDate, isOnline) {
         val startApi = "$startDate'T'00:00:00.000'Z'"
         val endApi = "$endDate'T'23:59:59.999'Z'"
-        viewModel.loadWarehouseMaterials(startDate = startApi, endDate = endApi)
+        if (isOnline) mainViewModel.loadWarehouseMaterials(startDate = startApi, endDate = endApi)
     }
 
     // Обработка сканирования на экране Склада Деталей
@@ -104,7 +107,7 @@ fun WarehouseMaterialsScreen(
         onRetry = {
             val startApi = "$startDate'T'00:00:00.000'Z'"
             val endApi = "$endDate'T'23:59:59.999'Z'"
-            viewModel.loadWarehouseMaterials(startDate = startApi, endDate = endApi)
+            mainViewModel.loadWarehouseMaterials(startDate = startApi, endDate = endApi)
         }
     )
 }
@@ -303,7 +306,7 @@ fun DateRangePickerCompact(
                 Button(onClick = {
                     datePickerState.selectedDateMillis?.let {
                         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                        onStartDateChange(sdf.format(java.util.Date(it)))
+                        onStartDateChange(sdf.format(Date(it)))
                     }
                     showStartPicker = false
                 }) { Text("OK") }
@@ -324,7 +327,7 @@ fun DateRangePickerCompact(
                 Button(onClick = {
                     datePickerState.selectedDateMillis?.let {
                         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                        onEndDateChange(sdf.format(java.util.Date(it)))
+                        onEndDateChange(sdf.format(Date(it)))
                     }
                     showEndPicker = false
                 }) { Text("OK") }

@@ -27,8 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +55,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import com.gps.warehouse.utils.AppPreferences
@@ -198,8 +199,8 @@ fun LoginScreenContent(
                     } else {
                         // ТЕСТ: Мягкий, но отчетливо красный/розовый
                         listOf(
-                            androidx.compose.ui.graphics.Color(0xFFF44336).copy(alpha = 0.25f),
-                            androidx.compose.ui.graphics.Color(0xFFFFEBEE).copy(alpha = 0.5f),
+                            Color(0xFFF44336).copy(alpha = 0.25f),
+                            Color(0xFFFFEBEE).copy(alpha = 0.5f),
                             MaterialTheme.colorScheme.surface
                         )
                     }
@@ -214,9 +215,9 @@ fun LoginScreenContent(
                 .background(
                     brush = Brush.radialGradient(
                         colors = if (isProd) {
-                            listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), androidx.compose.ui.graphics.Color.Transparent)
+                            listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), Color.Transparent)
                         } else {
-                            listOf(androidx.compose.ui.graphics.Color(0xFFE57373).copy(alpha = 0.4f), androidx.compose.ui.graphics.Color.Transparent)
+                            listOf(Color(0xFFE57373).copy(alpha = 0.4f), Color.Transparent)
                         }
                     ),
                     shape = CircleShape
@@ -232,9 +233,9 @@ fun LoginScreenContent(
                 .background(
                     brush = Brush.radialGradient(
                         colors = if (isProd) {
-                            listOf(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f), androidx.compose.ui.graphics.Color.Transparent)
+                            listOf(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f), Color.Transparent)
                         } else {
-                            listOf(androidx.compose.ui.graphics.Color(0xFFFF5252).copy(alpha = 0.3f), androidx.compose.ui.graphics.Color.Transparent)
+                            listOf(Color(0xFFFF5252).copy(alpha = 0.3f), Color.Transparent)
                         }
                     ),
                     shape = CircleShape
@@ -535,9 +536,9 @@ fun LoginScreenContent(
                                         .height(52.dp),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                                        containerColor = Color.Transparent,
                                         contentColor = MaterialTheme.colorScheme.onPrimary,
-                                        disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                                        disabledContainerColor = Color.Transparent,
                                         disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f)
                                     )
                                 ) {

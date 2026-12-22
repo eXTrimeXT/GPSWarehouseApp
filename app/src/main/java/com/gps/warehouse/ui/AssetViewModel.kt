@@ -55,6 +55,7 @@ import com.gps.warehouse.data.remote.assets_dto.TransferActionRequestDto
 import com.gps.warehouse.data.remote.assets_dto.UpdateItemNoteRequestDto
 import com.gps.warehouse.data.remote.assets_dto.map.Workshop
 import com.gps.warehouse.data.repository.InventoryRepository
+import com.gps.warehouse.ui.viewmodels.getErrorMessage
 import com.gps.warehouse.utils.NetworkMonitor
 import com.gps.warehouse.workers.assets_inventorization.InventorySyncWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -343,24 +344,27 @@ class AssetViewModel @Inject constructor(
         }
     }
 
-    // Вспомогательная функция парсинга ошибок
-    private fun getErrorMessage(e: Exception): String? {
-        if (e is HttpException) {
-            val errorBody = e.response()?.errorBody()?.string()
-            if (!errorBody.isNullOrEmpty()) {
-                try {
-                    // Пытаемся распарсить JSON вида {"detail": "Текст ошибки"}
-                    val gson = Gson()
-                    val errorResponse = gson.fromJson(errorBody, ApiErrorResponseDto::class.java)
-                    return errorResponse.detail
-                } catch (jsonEx: JSONException) {
-                    // Если структура JSON другая, возвращаем стандартное сообщение
-                }
-            }
-            return e.message() // Например, "HTTP 403 Forbidden", если body пустой
-        }
-        return e.message
-    }
+//    // Вспомогательная функция парсинга ошибок
+//    fun getErrorMessage(e: Exception): String? {
+//        if (e is HttpException) {
+//            val errorBody = e.response()?.errorBody()?.string()
+//            if (!errorBody.isNullOrEmpty()) {
+//                try {
+//                    // Пытаемся распарсить JSON вида {"detail": "Текст ошибки"}
+//                    val gson = Gson()
+//                    val errorResponse = gson.fromJson(errorBody, ApiErrorResponseDto::class.java)
+//                    return errorResponse.detail
+//                } catch (jsonEx: JSONException) {
+//                    // Если структура JSON другая, возвращаем стандартное сообщение
+//                }
+//            }
+//            return e.message() // Например, "HTTP 403 Forbidden", если body пустой
+//        }
+//        if (e is ConnectException) {
+//            return "Нет подключения к сети!"
+//        }
+//        return e.message
+//    }
 
     // Получить текущий токен
     suspend fun getToken(): String {

@@ -23,21 +23,24 @@ import com.gps.warehouse.data.remote.assets_dto.UserInfoDto
 import com.gps.warehouse.ui.AssetViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyPcDetailsScreen(
     pcId: Int,
     navController: NavHostController,
-    assetViewModel: AssetViewModel
+    assetViewModel: AssetViewModel,
+    mainViewModel: MainViewModel
 ) {
     val uiState by assetViewModel.myPcsUiState.collectAsState()
     val myPcsList by assetViewModel.myPcsList.collectAsState()
 
-    LaunchedEffect(Unit) {
-        if (myPcsList.isEmpty()) {
-            assetViewModel.loadMyPcs()
-        }
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
+    LaunchedEffect(Unit, isOnline) {
+        if (isOnline) assetViewModel.loadMyPcs()
     }
 
     // Ищем нужный ПК

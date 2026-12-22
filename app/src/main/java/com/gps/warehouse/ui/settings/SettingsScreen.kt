@@ -111,17 +111,6 @@ fun SettingsScreen(
                 showCowIcon = !showCowIcon
             }
         },
-//        onEnvSelected = { newEnv ->
-//            // Сохраняем выбор в настройки, но НЕ применяем к текущей сессии!
-//            selectedEnvForNextLogin = newEnv
-//            AppPreferences.setEnvironment(context, newEnv)
-//
-//            Toast.makeText(
-//                context,
-//                "Среда сохранена. Изменения вступят в силу при следующем входе!",
-//                Toast.LENGTH_LONG
-//            ).show()
-//        },
         onEnvSelected = { newEnv ->
             if (newEnv == AppPreferences.getEnvironment(context)) return@SettingsContent // уже выбрано
             selectedEnvForNextLogin = newEnv
@@ -136,9 +125,7 @@ fun SettingsScreen(
             // Принудительный выход: очищаем токен и возвращаемся на логин
             scope.launch {
                 viewModel.logout()
-//            }
-//                viewModel.logout {
-                    navController.navigate("login") { popUpTo(0) { inclusive = true }}
+                navController.navigate("login") { popUpTo(0) { inclusive = true } }
             }
         },
         bmList = bmList,

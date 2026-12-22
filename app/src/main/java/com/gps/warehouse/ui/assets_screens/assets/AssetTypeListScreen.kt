@@ -53,7 +53,6 @@ fun AssetTypeListScreen(
     // Собираем состояния из assetTypesUiState
     val assetTypesUiState by assetViewModel.assetTypesUiState.collectAsState()
     val assetTypes by assetViewModel.assetTypes.collectAsState()
-//    val gpsPermissions by mainViewModel.gpsPermissions.collectAsState()
 
     // Сканирование с помощью камеры
     val cameraScanEnabled by mainViewModel.cameraScanEnabled.collectAsState()

@@ -33,16 +33,18 @@ private val statusFilters = listOf(
 @Composable
 fun ArchiveScreen(
     navController: NavHostController,
-    viewModel: MainViewModel
+    mainViewModel: MainViewModel
 ) {
-    // ─── ИЗМЕНЕНИЕ: archiveState вместо uiState ───
-    val archiveState by viewModel.archiveState.collectAsState()
+    val archiveState by mainViewModel.archiveState.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatus by remember { mutableStateOf("all") }
 
-    LaunchedEffect(Unit) {
-        viewModel.loadArchive()
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
+    LaunchedEffect(Unit, isOnline) {
+        if (isOnline) mainViewModel.loadArchive()
     }
 
     ArchiveContent(
@@ -59,7 +61,7 @@ fun ArchiveScreen(
                 navController.popBackStack()
             }
         },
-        onRetryClick = { viewModel.loadArchive() }
+        onRetryClick = { mainViewModel.loadArchive() }
     )
 }
 

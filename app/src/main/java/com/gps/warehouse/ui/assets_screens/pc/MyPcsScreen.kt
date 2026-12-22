@@ -27,17 +27,22 @@ import com.gps.warehouse.data.remote.assets_dto.UserInfoDto
 import com.gps.warehouse.ui.AssetViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyPcsScreen(
     navController: NavHostController,
-    assetViewModel: AssetViewModel
+    assetViewModel: AssetViewModel,
+    mainViewModel: MainViewModel
 ) {
     val uiState by assetViewModel.myPcsUiState.collectAsState()
 
-    LaunchedEffect(Unit) {
-        assetViewModel.loadMyPcs()
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
+    LaunchedEffect(Unit, isOnline) {
+        if (isOnline) assetViewModel.loadMyPcs()
     }
 
     Scaffold(
@@ -148,7 +153,6 @@ fun MyPcCard(pc: MyPcDto, onClick: () -> Unit) {
 // ============================================================================
 // PREVIEW ФУНКЦИИ И MOCK ДАННЫЕ
 // ============================================================================
-
 @Preview(showBackground = true, name = "Карточка ПК (Полная)")
 @Composable
 fun MyPcCardPreview_Full() {

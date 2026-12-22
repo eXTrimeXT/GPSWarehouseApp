@@ -31,6 +31,7 @@ import com.gps.warehouse.ui.viewmodels.UiState
 import com.gps.warehouse.ui.components.ErrorStateView
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
+import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.utils.isRecentWithinOneMinute
 import kotlinx.coroutines.delay
 
@@ -38,6 +39,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun MobileDevicesScreen(
     mobileViewModel: MobileDevicesViewModel,
+    mainViewModel: MainViewModel,
     onDeviceClick: (String) -> Unit,
     onNavigateBack: () -> Unit
 ) {
@@ -45,12 +47,15 @@ fun MobileDevicesScreen(
     var searchQuery by remember { mutableStateOf("") }
     var debounceQuery by remember { mutableStateOf("") }
 
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
     LaunchedEffect(searchQuery) {
         delay(500)
         debounceQuery = searchQuery
     }
 
-    LaunchedEffect(debounceQuery) {
+    LaunchedEffect(debounceQuery, isOnline) {
         val query = debounceQuery.takeIf { it.isNotBlank() }
         mobileViewModel.loadDevices(serialNumber = query)
     }

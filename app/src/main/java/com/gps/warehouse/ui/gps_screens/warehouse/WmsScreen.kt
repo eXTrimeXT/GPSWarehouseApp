@@ -69,9 +69,12 @@ fun WmsScreen(
     // Флаг показа диалога камеры
     var showCameraDialog by remember { mutableStateOf(false) }
 
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
     // Инициализация
-    LaunchedEffect(Unit) {
-        mainViewModel.loadAvailableWarehouses()
+    LaunchedEffect(Unit, isOnline) {
+        if (isOnline) mainViewModel.loadAvailableWarehouses()
         scannerManager.init()
     }
 
@@ -114,7 +117,7 @@ fun WmsScreen(
     }
 
     // Фильтры → перезагрузка (сработает и при первом Compose)
-    LaunchedEffect(searchQuery, selectedStorageFilterId, showOnlyNonZeroQty) {
+    LaunchedEffect(searchQuery, selectedStorageFilterId, showOnlyNonZeroQty, isOnline) {
         mainViewModel.updateWmsFilters(
             storageId = selectedStorageFilterId,
             searchQuery = searchQuery,

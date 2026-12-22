@@ -62,7 +62,10 @@ fun HomeScreen(
         mutableIntStateOf(AppPreferences.getDefaultTab(context))
     }
 
-    LaunchedEffect(Unit) {
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
+    LaunchedEffect(Unit, isOnline) {
         mainViewModel.loadUserProfile()
         assetViewModel.getEmployeeMe()
         assetViewModel.loadNotifications()

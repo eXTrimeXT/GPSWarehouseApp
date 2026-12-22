@@ -30,16 +30,18 @@ private val statusFilters = listOf(
 @Composable
 fun OrdersScreen(
     navController: NavHostController,
-    viewModel: MainViewModel
+    mainViewModel: MainViewModel
 ) {
-    // ─── ИЗМЕНЕНИЕ: ordersState вместо uiState ───
-    val ordersState by viewModel.ordersState.collectAsState()
+    val ordersState by mainViewModel.ordersState.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatus by remember { mutableStateOf("all") }
 
-    LaunchedEffect(Unit) {
-        viewModel.loadOrders()
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
+    LaunchedEffect(Unit, isOnline) {
+        if (isOnline) mainViewModel.loadOrders()
     }
 
     OrdersContent(
@@ -56,7 +58,7 @@ fun OrdersScreen(
                 navController.popBackStack()
             }
         },
-        onRetryClick = { viewModel.loadOrders() }
+        onRetryClick = { mainViewModel.loadOrders() }
     )
 }
 

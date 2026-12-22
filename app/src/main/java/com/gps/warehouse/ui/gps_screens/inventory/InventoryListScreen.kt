@@ -22,18 +22,20 @@ import com.gps.warehouse.ui.components.SplashLoadingScreen
 @Composable
 fun InventoryListScreen(
     navController: NavHostController,
-    viewModel: MainViewModel
+    mainViewModel: MainViewModel
 ) {
-    // inventoryOrdersState вместо uiState
-    val inventoryOrdersState by viewModel.inventoryOrdersState.collectAsState()
+    val inventoryOrdersState by mainViewModel.inventoryOrdersState.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf<String?>(null) }
     var warehouseFilter by remember { mutableStateOf<String?>(null) }
     var isFiltersExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        viewModel.loadInventoryOrders()
+    // Статус сети
+    val isOnline by mainViewModel.isOnline.collectAsState()
+
+    LaunchedEffect(Unit, isOnline) {
+        if (isOnline) mainViewModel.loadInventoryOrders()
     }
 
     InventoryListContent(
@@ -47,7 +49,7 @@ fun InventoryListScreen(
         isFiltersExpanded = isFiltersExpanded,
         onToggleFilters = { isFiltersExpanded = !isFiltersExpanded },
         onOrderClick = { orderNumber, warehouse, isActive ->
-            viewModel.setInventoryContext(orderNumber, warehouse, isActive == "1")
+            mainViewModel.setInventoryContext(orderNumber, warehouse, isActive == "1")
             navController.navigate("inventory_check/$orderNumber")
         },
         onBackClick = {
@@ -55,7 +57,7 @@ fun InventoryListScreen(
                 navController.popBackStack()
             }
         },
-        onRetryClick = { viewModel.loadInventoryOrders() }
+        onRetryClick = { mainViewModel.loadInventoryOrders() }
     )
 }
 
