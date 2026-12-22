@@ -64,7 +64,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.gps.warehouse.data.remote.assets_dto.AssetTypeDto
 import com.gps.warehouse.data.remote.assets_dto.Departments
 import com.gps.warehouse.data.remote.assets_dto.SapAssetClassDto
-import com.gps.warehouse.ui.AssetViewModel
+import com.gps.warehouse.ui.viewmodels.AssetViewModel
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter

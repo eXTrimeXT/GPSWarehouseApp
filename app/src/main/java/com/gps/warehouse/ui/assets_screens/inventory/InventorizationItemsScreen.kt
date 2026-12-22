@@ -3,12 +3,10 @@ package com.gps.warehouse.ui.assets_screens.inventory
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,10 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import androidx.room.util.TableInfo
 import androidx.work.WorkManager
 import com.gps.warehouse.data.remote.assets_dto.InventorizationItemDto
-import com.gps.warehouse.ui.AssetViewModel
+import com.gps.warehouse.ui.viewmodels.AssetViewModel
 import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.components.CameraScanButton
 import com.gps.warehouse.ui.components.CameraScannerDialog
@@ -57,10 +53,8 @@ import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SapBadge
 import com.gps.warehouse.ui.components.SplashLoadingScreen
 import com.gps.warehouse.utils.InventoryQrParser
-import com.gps.warehouse.utils.NetworkMonitor
 import com.gps.warehouse.utils.ScannerManager
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 private const val TAG = "INVENTORY_SCREEN"
 

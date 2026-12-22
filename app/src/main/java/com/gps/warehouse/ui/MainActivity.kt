@@ -70,6 +70,7 @@ import com.gps.warehouse.ui.gps_screens.warehouse.WmsRequestsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsScreen
 import com.gps.warehouse.ui.gps_screens.warehouse.WmsWriteOffScreen
 import com.gps.warehouse.ui.themes.NewYearThemeWrapper
+import com.gps.warehouse.ui.viewmodels.AssetViewModel
 import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.ui.viewmodels.MobileDevicesViewModel
 import com.gps.warehouse.utils.AppPreferences

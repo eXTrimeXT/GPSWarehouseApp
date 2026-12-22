@@ -31,7 +31,7 @@ import com.gps.warehouse.data.remote.gps_dto.PermissionDepartmentDto
 import com.gps.warehouse.data.remote.gps_dto.PermissionDto
 import com.gps.warehouse.data.remote.gps_dto.UserProfileResponse
 import com.gps.warehouse.data.remote.gps_dto.WarehousePermissionDto
-import com.gps.warehouse.ui.AssetViewModel
+import com.gps.warehouse.ui.viewmodels.AssetViewModel
 import com.gps.warehouse.ui.viewmodels.MainViewModel
 import com.gps.warehouse.utils.AppPreferences
 import com.gps.warehouse.utils.Constants.TAB_VISIBLE

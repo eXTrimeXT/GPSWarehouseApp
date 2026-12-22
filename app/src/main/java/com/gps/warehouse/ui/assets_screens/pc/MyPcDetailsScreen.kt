@@ -20,7 +20,7 @@ import com.gps.warehouse.data.remote.assets_dto.MyPcNetworkInfoDto
 import com.gps.warehouse.data.remote.assets_dto.MyPcOsInfoDto
 import com.gps.warehouse.data.remote.assets_dto.RamInfoDto
 import com.gps.warehouse.data.remote.assets_dto.UserInfoDto
-import com.gps.warehouse.ui.AssetViewModel
+import com.gps.warehouse.ui.viewmodels.AssetViewModel
 import com.gps.warehouse.ui.components.MyCustomActionBar
 import com.gps.warehouse.ui.components.SplashLoadingScreen
 import com.gps.warehouse.ui.viewmodels.MainViewModel

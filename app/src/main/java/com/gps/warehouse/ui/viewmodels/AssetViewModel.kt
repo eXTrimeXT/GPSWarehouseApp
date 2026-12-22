@@ -1,16 +1,13 @@
-package com.gps.warehouse.ui
+package com.gps.warehouse.ui.viewmodels
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.NetworkType.CONNECTED
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.google.common.reflect.TypeToken
 import com.google.gson.Gson
@@ -55,7 +52,6 @@ import com.gps.warehouse.data.remote.assets_dto.TransferActionRequestDto
 import com.gps.warehouse.data.remote.assets_dto.UpdateItemNoteRequestDto
 import com.gps.warehouse.data.remote.assets_dto.map.Workshop
 import com.gps.warehouse.data.repository.InventoryRepository
-import com.gps.warehouse.ui.viewmodels.getErrorMessage
 import com.gps.warehouse.utils.NetworkMonitor
 import com.gps.warehouse.workers.assets_inventorization.InventorySyncWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -66,17 +62,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 import okhttp3.sse.EventSource
-import okhttp3.sse.EventSourceListener
-import okhttp3.sse.EventSources
-import org.json.JSONException
-import retrofit2.HttpException
 import java.net.ConnectException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
